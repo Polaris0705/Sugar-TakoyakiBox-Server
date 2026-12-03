@@ -6,8 +6,8 @@
 /** 이미지 data URL 단일 필드 최대 길이(문자 ≈ 바이트). 클라 HANDOUT_IMAGE_MAX_CHARS 와 동일. 큰 움짤 수용(120MB). */
 export const MAX_IMAGE_CHARS = 120 * 1024 * 1024
 
-/** 캐릭터 스탠딩/표정 두상 배열 개수 상한(스탠딩 개수제한). */
-export const MAX_STANDINGS = 24
+/** 캐릭터 스탠딩/표정 두상 배열 개수 상한(스탠딩 개수제한). 클라 jw(index 번들)와 같은 값. */
+export const MAX_STANDINGS = 48
 
 /** 월드 좌표 절대 한도(px) — NaN/Infinity·초대형 좌표 차단(token:move/upsert·핑). */
 export const MAX_WORLD_COORD = 1_000_000
