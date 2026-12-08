@@ -194,8 +194,10 @@
       var changed = false
       for (var i = 0; i < st.length; i++) {
         var cur = hs[i] || ''
-        if (cur && !isGen(cur)) continue // 직접 넣은 두상은 그대로
-        var want = ''
+        // 직접 넣은 두상은 그대로. 단, 스탠딩과 똑같은 이미지(전신을 그대로 넣어 둔 칸)는 채울 대상으로 본다.
+        var same = !!cur && cur === st[i]
+        if (cur && !isGen(cur) && !same) continue
+        var want = same ? cur : ''
         if (on && typeof st[i] === 'string' && st[i]) {
           try {
             want = await cropHead(st[i], cr)

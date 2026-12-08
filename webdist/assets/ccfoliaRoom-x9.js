@@ -193,7 +193,7 @@
       portrait: Object.assign({}, base.portrait, {
         headshot: icon,
         standings: standings,
-        headshots: standings.slice(),
+        headshots: [], // 비워 두면 채팅 프사는 대표 두상(아이콘)을 쓰고, '채팅 프사도 얼굴로'가 채울 수 있다
         commands: commands,
         currentExpression: 0
       })
