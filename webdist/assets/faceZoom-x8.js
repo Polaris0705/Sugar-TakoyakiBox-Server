@@ -40,6 +40,12 @@
     var src = img.getAttribute('src') || ''
     var c = keyCache.get(img)
     if (c && c.src === src) return c.key
+    var key = strKey(src)
+    keyCache.set(img, { src: src, key: key })
+    return key
+  }
+  function strKey(src) {
+    src = typeof src === 'string' ? src : ''
     var key
     if (src.length <= 256) key = src
     else {
@@ -56,7 +62,6 @@
       }
       key = n + ':' + (h >>> 0).toString(36)
     }
-    keyCache.set(img, { src: src, key: key })
     return key
   }
 
@@ -113,6 +118,110 @@
     img.__fz = sig
   }
 
+  // ---------- 채팅 프사(두상)도 얼굴로 ----------
+  // 켜면 그 캐릭터의 '비어 있는' 두상 칸을 얼굴 영역으로 잘라 채운다. 두상은 원래 모두에게 공유되므로
+  // 다른 참가자 화면도 그대로 바뀐다. 직접 넣은 두상은 건드리지 않고, 우리가 만든 두상만 다시 만들거나 비운다.
+  if (!data.h) data.h = {} // charId → true(켜짐)
+  if (!data.g) data.g = [] // 우리가 만든 두상 지문 목록
+  function isGen(v) {
+    return typeof v === 'string' && v && data.g.indexOf(strKey(v)) >= 0
+  }
+  function markGen(v) {
+    var k = strKey(v)
+    if (data.g.indexOf(k) < 0) data.g.push(k)
+    if (data.g.length > 3000) data.g.splice(0, data.g.length - 3000)
+  }
+  function idx() {
+    return window.__tkIdx || null
+  }
+  function charOfGrid(imgs) {
+    var I = idx()
+    if (!I || !imgs.length) return null
+    var keys = imgs.map(imgKey)
+    var cs = I.chars.getState().characters || {}
+    for (var id in cs) {
+      var st = (cs[id].portrait && cs[id].portrait.standings) || []
+      if (!st.length) continue
+      for (var i = 0; i < st.length; i++) if (keys.indexOf(strKey(st[i])) >= 0) return cs[id]
+    }
+    return null
+  }
+  var cropCache = {}
+  function loadImg(src) {
+    return new Promise(function (res, rej) {
+      var im = new Image()
+      im.onload = function () {
+        res(im)
+      }
+      im.onerror = function () {
+        rej(new Error('img'))
+      }
+      im.src = src
+    })
+  }
+  async function cropHead(src, cr) {
+    var ck = strKey(src) + '@' + cr.cx + ',' + cr.cy + ',' + cr.s
+    if (cropCache[ck]) return cropCache[ck]
+    var im = await loadImg(src)
+    var nw = im.naturalWidth
+    var nh = im.naturalHeight
+    if (!nw || !nh) throw new Error('size')
+    var side = cr.s * nw
+    var sx = cr.cx * nw - side / 2
+    var sy = cr.cy * nh - side / 2
+    var out = Math.max(64, Math.min(320, Math.round(side)))
+    var cv = document.createElement('canvas')
+    cv.width = out
+    cv.height = out
+    cv.getContext('2d').drawImage(im, sx, sy, side, side, 0, 0, out, out)
+    var url = cv.toDataURL('image/webp', 0.9)
+    if (url.indexOf('data:image/webp') !== 0) url = cv.toDataURL('image/png')
+    cropCache[ck] = url
+    return url
+  }
+  var syncing = {}
+  async function syncHeads(charId, cr) {
+    var I = idx()
+    if (!I || syncing[charId]) return
+    syncing[charId] = true
+    try {
+      var c = (I.chars.getState().characters || {})[charId]
+      if (!c || !c.portrait) return
+      var st = c.portrait.standings || []
+      var on = !!data.h[charId] && !!cr
+      var hs = (c.portrait.headshots || []).slice()
+      while (hs.length < st.length) hs.push('')
+      var changed = false
+      for (var i = 0; i < st.length; i++) {
+        var cur = hs[i] || ''
+        if (cur && !isGen(cur)) continue // 직접 넣은 두상은 그대로
+        var want = ''
+        if (on && typeof st[i] === 'string' && st[i]) {
+          try {
+            want = await cropHead(st[i], cr)
+          } catch (e) {
+            want = cur
+          }
+        }
+        if (want && !isGen(want)) markGen(want)
+        if (want !== cur) {
+          hs[i] = want
+          changed = true
+        }
+      }
+      if (!changed) return
+      hs.length = st.length
+      save(data)
+      var fresh = (I.chars.getState().characters || {})[charId] || c
+      var next = Object.assign({}, fresh, { portrait: Object.assign({}, fresh.portrait, { headshots: hs }) })
+      I.chars.getState().upsertCharacter(next)
+      var sock = I.sock && I.sock()
+      if (sock) sock.emit('char:save', (I.chars.getState().characters || {})[charId] || next)
+    } finally {
+      syncing[charId] = false
+    }
+  }
+
   // ---------- 목록 위 버튼줄 ----------
   function bar(g, editable, hasImgs, id) {
     var b = g.previousElementSibling
@@ -127,6 +236,7 @@
       b.innerHTML =
         '<button type="button" class="btn xs fz-set"></button>' +
         '<button type="button" class="btn xs fz-off">전신으로 보기</button>' +
+        '<label class="fz-head" title="켜면 비어 있는 두상 칸을 얼굴 영역으로 채워, 채팅 프사가 모두에게 얼굴로 보입니다. 직접 넣은 두상은 그대로 둡니다."><input type="checkbox"> 채팅 프사도 얼굴로</label>' +
         '<span class="muted small fz-hint">얼굴 위치는 이 기기에만 저장돼요</span>'
       b.querySelector('.fz-set').addEventListener('click', function (e) {
         e.preventDefault()
@@ -146,7 +256,18 @@
           if (data.k[k] === cid) delete data.k[k]
         }
         save(data)
+        if (b.__charId) syncHeads(b.__charId, null)
         schedule()
+      })
+      b.querySelector('.fz-head input').addEventListener('change', function (e) {
+        e.stopPropagation()
+        if (!b.__charId) return
+        if (this.checked) data.h[b.__charId] = true
+        else delete data.h[b.__charId]
+        save(data)
+        var gg = b.nextElementSibling
+        var cid = gg ? cropIdFor(gridImgs(gg)) : null
+        syncHeads(b.__charId, cid ? data.c[cid] : null)
       })
       g.parentNode.insertBefore(b, g)
     }
@@ -156,6 +277,17 @@
     var off = b.querySelector('.fz-off')
     var disp = id ? '' : 'none'
     if (off.style.display !== disp) off.style.display = disp
+    var head = b.querySelector('.fz-head')
+    var ch = id ? charOfGrid(gridImgs(g)) : null
+    b.__charId = ch ? ch.id : null
+    var hd = ch ? '' : 'none'
+    if (head.style.display !== hd) head.style.display = hd
+    if (ch) {
+      var box = head.querySelector('input')
+      var want = !!data.h[ch.id]
+      if (box.checked !== want) box.checked = want
+      if (want) syncHeads(ch.id, data.c[id]) // 표정 추가·위치 변경 시 자동으로 다시 만든다(바뀐 게 없으면 아무것도 안 함)
+    }
   }
 
   function processGrid(g) {
@@ -342,6 +474,7 @@
   var css =
     '.fz-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0 0}' +
     '.fz-bar .fz-hint{opacity:.7}' +
+    '.fz-bar .fz-head{display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;user-select:none}' +
     '.fz-ov{position:fixed;inset:0;z-index:2147483000;background:rgba(5,6,12,.72);display:flex;align-items:center;justify-content:center;padding:16px}' +
     '.fz-panel{background:var(--bg2,#1b1d2a);color:var(--tx,#eef);border:1px solid var(--line2,#ffffff22);border-radius:12px;padding:16px;max-width:min(760px,100%);max-height:100%;overflow:auto;box-shadow:0 12px 40px #0008}' +
     '.fz-title{font-weight:800;font-size:16px;margin-bottom:4px}' +
