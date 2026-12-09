@@ -738,6 +738,11 @@ export interface VisualCard {
    * 화자에게 매어 둔 카드가 하나라도 걸리면 공용 카드는 아예 보지 않는다.
    */
   for?: string[]
+  /**
+   * 채팅 발동 방식. 없음=주사위 판정 결과로만, 'end'=채팅이 카드 이름으로 끝날 때(코코포리아식)
+   * + 주사위 결과, 'any'=채팅 어디에든 이름이 들어가면(옛 동작) + 주사위 결과.
+   */
+  match?: 'end' | 'any'
 }
 
 export interface RoomState {

@@ -358,7 +358,7 @@
         var free = CARD_MAX - ((room.visualCards && room.visualCards.length) || 0)
         var list = parsed.cutins.slice(0, Math.max(0, free))
         list.forEach(function (c, i) {
-          var card = { id: uid(), name: c.name, image: c.image }
+          var card = { id: uid(), name: c.name, image: c.image, match: 'end' }
           if (c.displaySec) card.displaySec = c.displaySec
           var ef = effects[i]
           var snd = ef && audioOf(ef.soundRef || ef.soundUrl, pack, c.name)

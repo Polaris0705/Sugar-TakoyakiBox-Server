@@ -4039,7 +4039,7 @@ export function createRelay(opts?: {
         // 우선한다 — 평문 발화의 카드 트리거와 동일 규칙. 무라벨 명령은 결과 라벨 키워드만 본다.
         const named =
           'name' in message.dice && message.dice.name
-            ? store.findCardInText(roomId, message.dice.command, speaker)
+            ? store.findCardInText(roomId, message.dice.command, speaker, true)
             : undefined
         if (named) {
           io.to(roomId).emit('room:cardplay', { card: named })

@@ -273,7 +273,8 @@ export interface VisualCard {
    * ⚠ charId 만으로는 사람을 못 가린다 — 캐릭터를 장착하지 않은 발화의 charId 는 사람마다 값이 같은
    *    'owner' 고정 문자열이다. 그래서 보관대와 같은 (사람, 캐릭터) 쌍을 열쇠로 쓴다.
    */
-  for?: string[]
+  for?: string[]  /** 채팅 발동 방식 — 없음=주사위 결과만, 'end'=문장 끝(코코포리아식), 'any'=어디든 포함. */
+  match?: 'end' | 'any'
 }
 
 /** 카드를 고를 때 보는 발화자. 서버가 발화 시점에 각인한 값을 그대로 넘긴다(클라 전송값이 아니다). */
@@ -1168,6 +1169,16 @@ function coerceCardSpeakers(v: unknown): string[] | undefined {
 }
 
 /** 비주얼 카드 배열 정규화(로드용) — 개수 상한, 이름 필수·40캡, 이미지/음향 캡·둘 다 없으면 제외. 빈 결과=undefined. */
+/** 카드 발동 방식 — 'dice' 가 기본이라 저장하지 않는다(없음 = 주사위 결과만). */
+function coerceCardMatch(v: unknown): 'end' | 'any' | undefined {
+  return v === 'end' || v === 'any' ? v : undefined
+}
+
+/** 문장 끝 비교용 — 끝의 공백·문장부호(!?.~… 등)는 무시한다. */
+function trimCardTail(s: string): string {
+  return s.replace(/[\s!?.,~…♪♡♥☆★。、！？～·]+$/u, '')
+}
+
 function coerceVisualCards(v: unknown): VisualCard[] | undefined {
   if (!Array.isArray(v)) return undefined
   const out: VisualCard[] = []
@@ -1187,7 +1198,8 @@ function coerceVisualCards(v: unknown): VisualCard[] | undefined {
       sound,
       soundSec: coerceSoundSec(o.soundSec, sound),
       displaySec: coerceDisplaySec(o.displaySec, image),
-      for: coerceCardSpeakers(o.for)
+      for: coerceCardSpeakers(o.for),
+      match: coerceCardMatch(o.match)
     })
   }
   return out.length ? out : undefined
@@ -3656,7 +3668,8 @@ export class RoomStore {
       sound,
       soundSec: coerceSoundSec(o.soundSec, sound),
       displaySec: coerceDisplaySec(o.displaySec, image),
-      for: coerceCardSpeakers(o.for)
+      for: coerceCardSpeakers(o.for),
+      match: coerceCardMatch(o.match)
     }
     if (i >= 0) cards[i] = card
     else {
@@ -3879,13 +3892,19 @@ export class RoomStore {
    * 문장 속 키워드·스크립트 본문 키워드도 발동한다. 여러 카드가 매칭되면 이름이 긴(더 구체적인) 카드
    * 우선, 동률은 등록순. 화자에게 매어 둔 카드가 걸리면 공용보다 먼저다.
    */
-  findCardInText(roomId: string, text: string, sp?: CardSpeaker): VisualCard | undefined {
+  findCardInText(roomId: string, text: string, sp?: CardSpeaker, dice = false): VisualCard | undefined {
     const t = stripChatMarkup(text).trim()
     if (!t) return undefined
+    const tail = trimCardTail(t)
     for (const tier of this.cardTiers(roomId, sp)) {
       let hit: VisualCard | undefined
       for (const c of tier) {
-        if (!c.name || !t.includes(c.name)) continue
+        if (!c.name) continue
+        // 발동 방식: 'any'=포함, 'end'=끝맺음, 기본(주사위 결과만)=평문 채팅에선 안 뜬다.
+        // 주사위 라벨 굴림(dice=true)은 판정이므로 기본 카드도 포함 매칭을 허용한다.
+        const m = dice ? 'any' : c.match
+        const ok = m === 'any' ? t.includes(c.name) : m === 'end' ? tail.endsWith(trimCardTail(c.name) || c.name) : false
+        if (!ok) continue
         if (!hit || c.name.length > hit.name.length) hit = c
       }
       if (hit) return hit
