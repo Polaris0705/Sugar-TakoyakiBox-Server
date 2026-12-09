@@ -8,7 +8,7 @@
  *   - 장면 BGM → 그 맵세트의 BGM, 노트 → 자료(GM 전용 초안), 덱 → 덱.
  *
  * 앱 내부 기능은 번들이 window.__tkIdx(index)·window.__tkRoomParse(Room) 로 노출한 것만 쓴다.
- * ⚠ 웹판(webdist/assets/ccfoliaRoom-x7.js)과 설치판(out/renderer/assets/ccfoliaRoom.js)은 같은 파일이다.
+ * ⚠ 웹판(webdist/assets/ccfoliaRoom-x10.js)과 설치판(out/renderer/assets/ccfoliaRoom.js)은 같은 파일이다.
  */
 ;(function () {
   'use strict'

@@ -173,6 +173,8 @@ export interface SharedCharacter {
   currentExpression: number
   /** VN 무대 스탠딩 표시 높이(px) — 미설정이면 기본(무대 92%). 캐릭터별 동기화. */
   standingHeight?: number
+  /** 대사창 이미지 자리 — center=무대 가운데(기본, 스탠딩), left/right=대사창 위 왼쪽/오른쪽 액자(원래 크기 이하). 캐릭터별 동기화. */
+  vnFrame?: 'center' | 'left' | 'right'
   visibility: Visibility
   stats?: TokenStats // 토큰 위 HP/MP/SAN 표시용(없으면 미표시)
   /** 계정 자기소개 — 참가자 프로필 팝업 표기용(발화·캐릭터와 무관한 계정 정보). */
@@ -342,6 +344,20 @@ export interface Token {
   hoverImage?: string
   pressImage?: string
   sounds?: { base?: string; hover?: string; press?: string }
+  /** 영상 오브젝트(유튜브) — 맵 위 이 토큰 자리에 영상을 띄운다. */
+  video?: TokenVideo
+}
+
+/**
+ * 영상 오브젝트 상태. loop=소리 없이 계속 반복(장식용), sync=GM 이 재생·정지·되감기를 하면 전원에게 맞춰 재생.
+ * sync 의 지금 위치 = playing ? pos + (지금 - at)/1000 : pos. at 은 서버가 바뀐 순간에 찍는다(ms).
+ */
+export interface TokenVideo {
+  yt: string
+  mode: 'loop' | 'sync'
+  playing?: boolean
+  pos?: number
+  at?: number
 }
 
 /** 토큰 커스텀 상태바 — 이름·현재/최대·색(없으면 인덱스 팔레트). 현재값이 최대의 80% 미만이면 빨간 경고색. */
@@ -393,6 +409,8 @@ export interface TokenUpsertReq {
   hoverImage?: string
   pressImage?: string
   sounds?: { base?: string; hover?: string; press?: string }
+  /** 영상 오브젝트 — 객체면 적용(서버가 at 스탬프), null 이면 해제, 미지정이면 기존 보존. */
+  video?: TokenVideo | null
   /** 표시 맵 제한(통합 레이어 전용) — 배열이면 그 맵에서만 보임, null 이면 제한 해제(모든 맵),
    *  미지정이면 기존 값 보존. 가져오기가 박아 둔 제한을 사람이 풀 수 있는 유일한 손잡이다. */
   mapIds?: string[] | null

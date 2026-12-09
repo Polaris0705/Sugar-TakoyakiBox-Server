@@ -21,6 +21,7 @@ import { join } from 'node:path'
 import { capImage, capImageList, capId, clampCoord } from './limits'
 import { collectAssetRefs as scanAssetRefs, dataUrlHash } from './assets'
 import type {
+  TokenVideo,
   Appearance,
   BgmState,
   Channel,
@@ -517,6 +518,17 @@ function coerceSpanCells(v: unknown): number | undefined {
   return Math.max(0.25, Math.min(MAX_TOKEN_CELLS, v))
 }
 
+/** 영상 오브젝트 정규화 — 유튜브 영상 id(11자)·모드만 통과, 위치는 0~24시간. 아니면 undefined. */
+function coerceVideo(v: unknown, stampNow: boolean): TokenVideo | undefined {
+  if (!v || typeof v !== 'object') return undefined
+  const o = v as Record<string, unknown>
+  if (typeof o.yt !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(o.yt)) return undefined
+  const mode = o.mode === 'sync' ? 'sync' : 'loop'
+  const pos = typeof o.pos === 'number' && Number.isFinite(o.pos) ? Math.max(0, Math.min(86400, o.pos)) : 0
+  const at = stampNow ? Date.now() : typeof o.at === 'number' && Number.isFinite(o.at) ? o.at : Date.now()
+  return { yt: o.yt, mode, playing: o.playing === true ? true : undefined, pos, at }
+}
+
 /** 버튼 토큰 상태별 효과음(base/hover/press) 정규화 — 각 값은 문자열(asset ref/data URL)만·캡, 빈 값은 드롭.
  *  전부 비면 undefined(필드 자체 제거). */
 function coerceSounds(s: unknown): { base?: string; hover?: string; press?: string } | undefined {
@@ -581,6 +593,7 @@ function coerceToken(t: unknown): Token | null {
     hoverImage: capImage(o.hoverImage),
     pressImage: capImage(o.pressImage),
     sounds: coerceSounds(o.sounds),
+    video: coerceVideo(o.video, false), // 영상 오브젝트(디스크 로드 시 보존)
     ...visFields(coerceVisibility(o.visibility) ?? (o.hidden === true ? 'private' : undefined))
   }
 }
@@ -1211,6 +1224,7 @@ function poolSubset(c: SharedCharacter): SharedCharacter {
     standings: c.standings, // 스탠딩 토큰(자산 참조라 가볍다)
     currentExpression: c.currentExpression,
     standingHeight: c.standingHeight,
+    vnFrame: c.vnFrame === 'center' || c.vnFrame === 'left' || c.vnFrame === 'right' ? c.vnFrame : undefined,
     stats: c.stats, // 토큰 위 HP/MP/SAN 바
     visibility: c.visibility
   }
@@ -3170,6 +3184,7 @@ export class RoomStore {
         typeof char.standingHeight === 'number' && Number.isFinite(char.standingHeight)
           ? Math.min(4000, Math.max(40, Math.round(char.standingHeight)))
           : undefined,
+      vnFrame: char.vnFrame === 'center' || char.vnFrame === 'left' || char.vnFrame === 'right' ? char.vnFrame : undefined,
       bio: typeof char.bio === 'string' ? char.bio.slice(0, 500) : undefined // 자기소개 길이 바운드
     }
     room.characters.set(char.playerId, stored)
@@ -4120,6 +4135,8 @@ export class RoomStore {
           : existing?.pressImage,
       // 상태별 효과음 — 객체가 오면 정규화 적용(빈 객체=해제), 미지정이면 기존 보존.
       sounds: req.sounds !== undefined ? coerceSounds(req.sounds) : existing?.sounds,
+      // 영상 오브젝트 — 객체면 정규화하고 지금 시각을 찍는다(재생 위치 기준점), null 이면 해제, 미지정이면 보존.
+      video: req.video === null ? undefined : req.video !== undefined ? coerceVideo(req.video, true) : existing?.video,
       // 공개범위 — visibility 명시값 우선, 없으면 레거시 hidden(true=private·false=해제), 그래도 없으면 기존 보존.
       ...visFields(
         coerceVisibility(req.visibility) ??

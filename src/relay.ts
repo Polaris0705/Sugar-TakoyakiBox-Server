@@ -4453,7 +4453,9 @@ export function createRelay(opts?: {
         links: coerceProfileLinks(req.links), // 프로필 링크(SNS 바이오)
         profileTheme: coerceProfileTheme(req.profileTheme), // 프로필 색 테마
         // VN 무대 스탠딩 표시 높이(px) — 숫자만 통과(setCharacter 가 40~4000 클램프·비유한 드롭). 빠지면 멀티에서 크기 미동기화.
-        standingHeight: typeof req.standingHeight === 'number' ? req.standingHeight : undefined
+        standingHeight: typeof req.standingHeight === 'number' ? req.standingHeight : undefined,
+        // 대사창 이미지 자리(가운데/왼쪽·오른쪽 액자) — 세 값만 통과.
+        vnFrame: req.vnFrame === 'center' || req.vnFrame === 'left' || req.vnFrame === 'right' ? req.vnFrame : undefined
       }
     }
 
