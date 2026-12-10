@@ -44,6 +44,7 @@ import { createDmStore, MAX_GROUP_MEMBERS, type DmStore } from './dm'
 import { createNotifStore, type NotifStore, type NotifInput } from './notifications'
 import { createPostStore, type PostStore } from './posts'
 import { createSessionLogStore, type SessionLogStore } from './sessionlogs'
+import { statfsSync } from 'node:fs'
 import { createDottownStore, type DottownStore } from './dottown'
 import { createEconomyStore, type EconStore } from './dottownEconomy'
 import { createEstateStore, type EstateStore } from './dottownEstate'
@@ -5933,6 +5934,49 @@ export function createRelay(opts?: {
       broadcastParticipants(roomId)
     })
   })
+
+  // 저장 문제·디스크 부족 경고 — 세션 중에도 바로 알 수 있게 그 방 채팅에 시스템 줄로 띄운다.
+  // (저장이 막힌 상황이라 이 줄은 방 기록에 넣지 않는 일회성 알림이다.)
+  const troubleSeen = new Map<string, { reason: string; at: number }>()
+  let diskWarnAt = 0
+  const warnTimer = setInterval(() => {
+    const now = Date.now()
+    const sys = (roomId: string, text: string): void => {
+      io.to(roomId).emit('chat:new', {
+        id: 'sys-' + now.toString(36) + Math.random().toString(36).slice(2, 7),
+        time: now,
+        channel: 'main',
+        kind: 'system',
+        text
+      } as never)
+    }
+    const troubles = store.saveTroubles().filter((t) => !t.lost)
+    const live = new Set<string>()
+    for (const t of troubles) {
+      live.add(t.id)
+      const prev = troubleSeen.get(t.id)
+      if (prev && prev.reason === t.reason && now - prev.at < 5 * 60 * 1000) continue
+      troubleSeen.set(t.id, { reason: t.reason, at: now })
+      sys(t.id, `⚠ 서버 저장 문제: ${t.reason}. 지금 대화가 디스크에 저장되지 않을 수 있어요 — 세션을 잠시 멈추고 방 주인에게 알려 주세요.`)
+    }
+    for (const id of [...troubleSeen.keys()]) if (!live.has(id)) troubleSeen.delete(id)
+    if (opts?.dataDir && now - diskWarnAt > 30 * 60 * 1000) {
+      try {
+        const s = statfsSync(opts.dataDir)
+        const free = Number(s.bavail) * Number(s.bsize)
+        const total = Number(s.blocks) * Number(s.bsize)
+        if (free < 50 * 1024 * 1024 || (total > 0 && free / total < 0.1)) {
+          diskWarnAt = now
+          for (const rid of io.sockets.adapter.rooms.keys()) {
+            if (store.getRoom(rid)) sys(rid, `⚠ 서버 저장 공간이 얼마 남지 않았어요(남은 공간 약 ${Math.round(free / 1048576)}MB). 가득 차면 대화가 저장되지 않으니 방 주인에게 알려 주세요.`)
+          }
+        }
+      } catch {
+        /* statfs 미지원 — 건너뜀 */
+      }
+    }
+  }, 20_000)
+  warnTimer.unref?.()
 
   // 주기 진단(로거 주입 시만) — 소켓 수·메모리(RSS/heap)·방 수 추이로 누수/폭주를 호스트 로그에서 추적. unref 로 종료를 막지 않음.
   if (opts?.log) {

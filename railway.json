@@ -4,6 +4,7 @@
     "builder": "DOCKERFILE"
   },
   "deploy": {
-    "restartPolicyType": "ON_FAILURE"
+    "restartPolicyType": "ON_FAILURE",
+    "drainingSeconds": 15
   }
 }

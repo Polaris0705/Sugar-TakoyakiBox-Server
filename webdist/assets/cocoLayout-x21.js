@@ -451,7 +451,8 @@
     { k: 'expr', icon: 'mood', label: '표정', title: '표정 고르기 (입력창에 @ 를 쳐도 열려요)', run: function (ta) { if (ta && window.__tkExprOpen) window.__tkExprOpen(ta) } },
     { k: 'decor', icon: 'palette', label: '꾸미기', title: '채팅 꾸미기 (글자색·배경·크기·루비·스크립트)', t: '채팅 꾸미기' },
     { k: 'bm', icon: 'bookmarks', label: '북마크', title: '꾸미기 북마크 (저장한 효과·문구)', t: '꾸미기 북마크' },
-    { k: 'quiz', icon: 'quiz', label: '선택지', title: '선택지 만들기 (결과는 GM만 봄)', t: '선택지 만들기' }
+    { k: 'quiz', icon: 'quiz', label: '선택지', title: '선택지 만들기 (결과는 GM만 봄)', t: '선택지 만들기' },
+    { k: 'log', icon: 'history_edu', label: '기록', title: '내 기기 대화 기록 (내려받기·폴더 열기)', run: function () { if (window.__tkLocalLogOpen) window.__tkLocalLogOpen() } }
   ]
   function ensureChat() {
     var opts = document.querySelectorAll('.cin-opts')
