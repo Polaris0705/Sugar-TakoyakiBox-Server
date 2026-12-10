@@ -18,7 +18,7 @@
     'background:rgba(20,23,32,.97);border:1px solid rgba(255,255,255,.14);box-shadow:0 10px 30px rgba(0,0,0,.5);color:#e8eaf0;' +
     'font-size:12px;max-width:min(560px,calc(100vw - 16px));box-sizing:border-box}' +
     '.xp-prev{flex:0 0 auto;width:132px;display:flex;flex-direction:column;gap:6px}' +
-    '.xp-prev-img{width:132px;height:168px;border-radius:8px;background:rgba(255,255,255,.05) center/contain no-repeat}' +
+    '.xp-prev-img{position:relative;overflow:hidden;width:132px;height:168px;border-radius:8px;background:rgba(255,255,255,.05)}' +
     '.xp-prev-n{font-weight:700;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
     '.xp-side{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:6px}' +
     '.xp-head{display:flex;justify-content:space-between;gap:8px;color:#aab1c2}' +
@@ -28,10 +28,17 @@
     'background:rgba(255,255,255,.04);cursor:pointer;color:inherit;font:inherit}' +
     '.xp-it:hover,.xp-it.sel{border-color:#7b8cff;background:rgba(123,140,255,.16)}' +
     '.xp-it.cur .xp-l::after{content:" · 지금";color:#7fd6a4}' +
-    '.xp-th{width:54px;height:68px;background:center/contain no-repeat}' +
+    '.xp-th{position:relative;width:54px;height:68px;overflow:hidden;border-radius:6px}' +
+    '.xp-th img,.xp-prev-img img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain}' +
+    '.xp-th.face{width:60px;height:60px}' +
+    '.xp-prev-img.face{height:132px}' +
+    '.xp-th.face img,.xp-prev-img.face img{object-fit:fill;max-width:none;max-height:none}' +
     '.xp-l{max-width:62px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px}' +
     '.xp-empty{color:#aab1c2;padding:8px 2px}' +
-    '.xp-hint{color:#7d8496;font-size:11px}'
+    '.xp-hint{color:#7d8496;font-size:11px}' +
+    '@media (max-width:560px){.xp-pop{gap:8px;padding:8px}.xp-prev{width:92px}.xp-prev-img{width:92px;height:116px}.xp-prev-img.face{height:92px}' +
+    '.xp-hint{display:none}.xp-head b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px;display:inline-block;vertical-align:bottom}' +
+    '.xp-grid{grid-template-columns:repeat(auto-fill,minmax(58px,1fr));max-height:200px}}'
 
   var pop = null
   var state = null // { ta, api, items, sel, tokenStart, q }
@@ -70,14 +77,47 @@
         var hay = (cmd + ' #' + (i + 1) + ' ' + (i + 1)).toLowerCase()
         if (hay.indexOf(ql) < 0) continue
       }
-      out.push({ i: i, label: label, cmd: cmd, src: st[i], cur: i === cur, starts: !!ql && cmd.toLowerCase().indexOf(ql) === 0 })
+      out.push({ i: i, label: label, cmd: cmd, src: st[i], adj: (c.portrait.standingAdjust || [])[i] || null, cur: i === cur, starts: !!ql && cmd.toLowerCase().indexOf(ql) === 0 })
     }
+    // 시트의 '얼굴 위치'(이 기기 저장) — 있으면 얼굴만 보이게
+    var face = null
+    try { if (window.__tkFaceFor) face = window.__tkFaceFor(st.map(function (u) { return url(api, u) }).concat(st)) } catch (e) {}
+    out.forEach(function (it) { it.face = face })
     if (ql) out.sort(function (a, b) { return (b.starts ? 1 : 0) - (a.starts ? 1 : 0) || a.i - b.i })
     return { name: (c.info && c.info.name) || '', items: out, total: st.length }
   }
 
   function url(api, src) {
     try { return (api.resolve && api.resolve(src)) || src } catch (e) { return src }
+  }
+
+  // 썸네일 그리기 — 얼굴 위치가 있으면 그 부분만(시트 목록과 같은 방식), 없으면 '조정'의 자르기, 그것도 없으면 전신.
+  function paint(box, api, it) {
+    var u = url(api, it.src)
+    var img = box.querySelector('img')
+    if (!img) { img = document.createElement('img'); img.alt = ''; img.draggable = false; box.appendChild(img) }
+    box.classList.toggle('face', !!it.face)
+    function lay() {
+      var st = img.style
+      if (it.face) {
+        var nw = img.naturalWidth, nh = img.naturalHeight
+        if (!nw || !nh) return
+        var w = 100 / it.face.s
+        st.width = w + '%'
+        st.height = 'auto'
+        st.left = (50 - it.face.cx * w) + '%'
+        st.top = (50 - it.face.cy * (nh / nw) * w) * (box.clientWidth / (box.clientHeight || box.clientWidth)) + '%'
+        st.objectViewBox = ''
+      } else {
+        st.width = st.height = '100%'
+        st.left = st.top = '0'
+        var c = it.adj && it.adj.c
+        st.objectViewBox = c ? 'inset(' + c[1] * 100 + '% ' + c[2] * 100 + '% ' + c[3] * 100 + '% ' + c[0] * 100 + '%)' : ''
+      }
+    }
+    img.onload = lay
+    if (img.getAttribute('src') !== u) img.src = u
+    lay()
   }
 
   function hide() {
@@ -102,7 +142,7 @@
     for (var k = 0; k < its.length; k++) its[k].classList.toggle('sel', k === state.sel)
     var it = state.items[state.sel]
     var pv = pop.querySelector('.xp-prev-img')
-    if (pv) pv.style.backgroundImage = 'url("' + url(state.api, it.src).replace(/"/g, '%22') + '")'
+    if (pv) paint(pv, state.api, it)
     var pn = pop.querySelector('.xp-prev-n')
     if (pn) pn.textContent = it.label
     if (its[state.sel] && its[state.sel].scrollIntoView) its[state.sel].scrollIntoView({ block: 'nearest' })
@@ -135,7 +175,7 @@
         b.type = 'button'
         b.title = (it.cmd ? '@' + it.cmd : '명령어 없음 (' + it.label + ')') + ' — 클릭하면 바로 이 표정으로'
         var th = el('div', 'xp-th')
-        th.style.backgroundImage = 'url("' + url(api, it.src).replace(/"/g, '%22') + '")'
+        paint(th, api, it)
         b.appendChild(th)
         b.appendChild(el('div', 'xp-l', it.label))
         b.addEventListener('mousemove', function () { if (state && state.sel !== k) setSel(k) })

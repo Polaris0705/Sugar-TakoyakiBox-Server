@@ -7,7 +7,7 @@
  * - 화면이 작으면 무대 높이 42%·너비 32% 안으로 줄인다.
  * - 대사창을 끌어 옮기거나 크기를 바꾸면 액자도 따라간다.
  * 어떤 자리에 띄울지는 Room 번들이 img 에 data-vnf 로 달아 준다(캐릭터별 동기화 값).
- * ⚠ 웹판(webdist/assets/vnFrame-x17.js)과 설치판(out/renderer/assets/vnFrame.js)은 같은 파일이다.
+ * ⚠ 웹판(webdist/assets/vnFrame-x18.js)과 설치판(out/renderer/assets/vnFrame.js)은 같은 파일이다.
  */
 ;(function () {
   'use strict'

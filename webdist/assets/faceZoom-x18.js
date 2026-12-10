@@ -65,6 +65,16 @@
     return key
   }
 
+  // 다른 화면(@표정 선택창 등)에서 쓰는 조회 — 스탠딩 주소 목록 중 하나라도 얼굴 위치에 묶여 있으면 그 설정.
+  window.__tkFaceFor = function (srcs) {
+    var d = load()
+    for (var i = 0; i < (srcs || []).length; i++) {
+      var id = d.k[strKey(srcs[i])]
+      if (id && d.c[id]) return d.c[id]
+    }
+    return null
+  }
+
   function gridImgs(g) {
     return Array.prototype.slice.call(g.querySelectorAll('.standing-thumb img'))
   }
