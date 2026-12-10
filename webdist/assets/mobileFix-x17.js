@@ -43,7 +43,20 @@
     M + '.cin-opts::-webkit-scrollbar{display:none}',
     M + '.cin-opts>*{flex:none!important}',
     M + '.cin-opts>.tk-chat-btn{order:10}',
-    M + '.mk-bar,' + M + '.mk-tools{flex-wrap:nowrap!important;overflow-x:auto!important;scrollbar-width:none}'
+    // 채팅 꾸미기 창(모바일): 줄 바꿈 허용, 줄 이름은 한 줄 통째로
+    M + '.decor-win .mk-tools{flex-wrap:wrap!important;overflow:visible!important;align-items:center!important;row-gap:8px!important;column-gap:6px!important}',
+    M + '.decor-win .mk-row-lbl{flex:0 0 100%!important;max-width:none!important;white-space:nowrap}',
+    M + '.decor-win .mk-group{flex:none!important;flex-wrap:wrap!important;max-width:100%}',
+    M + '.decor-win .mk-t{flex:none!important;white-space:nowrap!important}',
+    M + '.decor-win .mk-trail{margin-left:auto}',
+    M + '.decor-win .colorfield-hex{width:76px!important;font-size:13px!important}',
+    // ── 모든 화면: 입력칸·선택칸 글꼴을 앱 글꼴로(브라우저 기본 Arial 로 튀던 곳). 색 코드 칸은 일부러 고정폭 유지 ──
+    'select,textarea,button,input:not([type=color]):not([type=range]):not([type=checkbox]):not([type=radio]):not(.colorfield-hex){font-family:inherit}',
+    '.mk-tools select,.mk-tools .mk-size,.mk-savedpal-target{font-size:12px!important;height:26px;padding:0 6px;border-radius:7px;vertical-align:middle}',
+    '.mk-tools{align-items:center}',
+    '.mk-savedpal-target{background:var(--bg3,#1b1b21)!important;color:var(--tx,#e8e8ee)!important;border:1px solid var(--line2,#3a3a44)!important}',
+    '.mk-savedpal{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}',
+    '.mk-color{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}'
   ].join('\n')
 
   function el(tag, cls, text) {
