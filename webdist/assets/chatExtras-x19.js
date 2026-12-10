@@ -303,7 +303,7 @@
     box.appendChild(h)
     var body = el('div', 'tk-me-b')
     box.appendChild(body)
-    var nText = 0, nLink = 0, fields = 0
+    var nText = 0, nLink = 0, nImg = 0, fields = 0
     var free = null
     toks.forEach(function (t) {
       if (t.k === 'text') {
@@ -319,10 +319,10 @@
         f.appendChild(inp)
         body.appendChild(f)
       } else if (!t.close && URL_TAGS[t.name] && t.val != null) {
-        nLink++
+        nImg++
         fields++
         var f2 = el('label', 'tk-me-f')
-        f2.appendChild(el('span', null, URL_TAGS[t.name] + (nLink > 1 ? ' ' + nLink : '')))
+        f2.appendChild(el('span', null, URL_TAGS[t.name] + (nImg > 1 ? ' ' + nImg : '')))
         var u = el('input', 'input sm')
         u.value = t.val
         u.spellcheck = false
