@@ -34,7 +34,10 @@
     '.tk-me-f input,.tk-me-f textarea{width:100%;box-sizing:border-box}',
     '.tk-me-prev{padding:8px 10px;border-radius:8px;background:var(--bg,#0f1015);border:1px dashed var(--line2,#3a3a44);line-height:1.6;word-break:break-all}',
     '.tk-me-foot{display:flex;justify-content:flex-end;gap:8px;padding:12px 14px;border-top:1px solid var(--line,#2a2a32)}',
-    '.tk-me-edit{width:24px;height:24px}'
+    '.tk-me-edit{width:24px;height:24px}',
+    '.tk-newmsg{position:fixed;z-index:60;transform:translateX(-50%);display:none;align-items:center;gap:4px;height:32px;padding:0 14px;border-radius:16px;border:0;' +
+      'background:var(--accent,#7b8cff);color:#fff;font:inherit;font-size:13px;font-weight:700;box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer}',
+    '.tk-newmsg .material-symbols-outlined{font-size:18px!important}'
   ].join('\n')
 
   function el(tag, cls, text) {
@@ -376,8 +379,72 @@
     if (first) first.focus()
   }
 
+  // ── 3) 새 메시지 따라가기 ──
+  // 채팅 목록이 바닥에서 조금만(손가락·키보드로 살짝) 올라가 있어도 새 대사가 화면 아래로 쌓이기만 해서
+  // '갱신이 멈춘 것'처럼 보였다. 살짝 올라가 있으면 계속 따라 내려가고, 많이 올라가 있으면(지난 대화 읽는 중)
+  // '새 메시지 N개 ↓' 버튼을 띄운다.
+  var FOLLOW_GAP = 260
+  function watchLogs() {
+    var logs = document.querySelectorAll('.log')
+    for (var i = 0; i < logs.length; i++) {
+      var log = logs[i]
+      if (log.__tkFollow) { placePill(log); continue }
+      log.__tkFollow = { n: 0, last: log.scrollHeight, gap: 0 }
+      var pill = el('button', 'tk-newmsg')
+      pill.type = 'button'
+      pill.appendChild(icon('arrow_downward'))
+      var txt = el('span')
+      pill.appendChild(txt)
+      pill.__txt = txt
+      pill.addEventListener('click', (function (lg) { return function () { toBottom(lg) } })(log))
+      document.body.appendChild(pill)
+      log.__tkPill = pill
+      log.addEventListener('scroll', (function (lg) {
+        return function () {
+          var f = lg.__tkFollow
+          f.gap = lg.scrollHeight - lg.scrollTop - lg.clientHeight
+          if (f.gap < 40) { f.n = 0; placePill(lg) }
+        }
+      })(log), { passive: true })
+      new MutationObserver((function (lg) {
+        return function (muts) {
+          var f = lg.__tkFollow
+          var added = 0
+          muts.forEach(function (m) {
+            m.addedNodes.forEach(function (nd) { if (nd.nodeType === 1 && nd.matches && nd.matches('.msg, .msg-script, [class*="msg"]')) added++ })
+          })
+          var grewBy = lg.scrollHeight - f.last
+          f.last = lg.scrollHeight
+          if (!added || grewBy <= 0) return
+          var gapBefore = lg.scrollHeight - grewBy - lg.scrollTop - lg.clientHeight
+          if (gapBefore < 40) return // 앱이 알아서 따라감
+          if (gapBefore <= FOLLOW_GAP) { toBottom(lg); return }
+          f.n += added
+          placePill(lg)
+        }
+      })(log)).observe(log, { childList: true, subtree: true })
+    }
+  }
+  function toBottom(lg) {
+    lg.scrollTop = lg.scrollHeight
+    lg.dispatchEvent(new Event('scroll')) // 앱의 '바닥 붙음' 상태도 되살린다
+    lg.__tkFollow.n = 0
+    placePill(lg)
+  }
+  function placePill(lg) {
+    var p = lg.__tkPill, f = lg.__tkFollow
+    if (!p) return
+    if (!lg.isConnected) { p.remove(); return }
+    var r = lg.getBoundingClientRect()
+    if (!f.n || !r.width || !r.height) { p.style.display = 'none'; return }
+    p.__txt.textContent = '새 메시지 ' + f.n + '개'
+    p.style.display = 'flex'
+    p.style.left = r.left + r.width / 2 + 'px'
+    p.style.top = r.bottom - 44 + 'px'
+  }
+
   var queued = false
-  function tick() { queued = false; ensureScriptPanels(); ensureMacroButtons() }
+  function tick() { queued = false; ensureScriptPanels(); ensureMacroButtons(); watchLogs() }
   function schedule() { if (!queued) { queued = true; requestAnimationFrame(tick) } }
   function start() {
     var s = el('style')
