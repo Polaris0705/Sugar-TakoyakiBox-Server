@@ -159,6 +159,14 @@ export interface ProfileTheme {
   bg?: string
 }
 
+/** 스탠딩 한 장의 세부 조정. c=[왼,위,오른,아래] 잘라낼 비율(0~0.95), x/y=무대 너비/높이 대비 % 이동(y 는 위로 +), s=크기 배율. */
+export interface StandingAdjust {
+  c?: [number, number, number, number]
+  x?: number
+  y?: number
+  s?: number
+}
+
 export interface SharedCharacter {
   playerId: string // 소유자 (서버 권위 스탬프)
   charId: string
@@ -175,6 +183,8 @@ export interface SharedCharacter {
   standingHeight?: number
   /** 대사창 이미지 자리 — center=무대 가운데(기본, 스탠딩), left/right=대사창 위 왼쪽/오른쪽 액자(원래 크기 이하). 캐릭터별 동기화. */
   vnFrame?: 'center' | 'left' | 'right'
+  /** 표정(스탠딩 슬롯)별 세부 조정 — standings 와 같은 순서. 자르기(비율)·위치(무대 %)·크기(배율). 캐릭터별 동기화. */
+  standingAdjust?: (StandingAdjust | null)[]
   visibility: Visibility
   stats?: TokenStats // 토큰 위 HP/MP/SAN 표시용(없으면 미표시)
   /** 계정 자기소개 — 참가자 프로필 팝업 표기용(발화·캐릭터와 무관한 계정 정보). */

@@ -22,6 +22,7 @@ import { capImage, capImageList, capId, clampCoord } from './limits'
 import { collectAssetRefs as scanAssetRefs, dataUrlHash } from './assets'
 import type {
   TokenVideo,
+  StandingAdjust,
   Appearance,
   BgmState,
   Channel,
@@ -1169,6 +1170,30 @@ function coerceCardSpeakers(v: unknown): string[] | undefined {
 }
 
 /** 비주얼 카드 배열 정규화(로드용) — 개수 상한, 이름 필수·40캡, 이미지/음향 캡·둘 다 없으면 제외. 빈 결과=undefined. */
+/** 스탠딩 세부 조정 배열 정리 — 슬롯 수만큼, 범위 밖 값은 잘라낸다. */
+export function coerceStandingAdjust(v: unknown, max = 48): (StandingAdjust | null)[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const num = (x: unknown, lo: number, hi: number) =>
+    typeof x === 'number' && Number.isFinite(x) ? Math.round(Math.min(hi, Math.max(lo, x)) * 1000) / 1000 : undefined
+  const out: (StandingAdjust | null)[] = []
+  let any = false
+  for (const it of v.slice(0, max)) {
+    if (!it || typeof it !== 'object') { out.push(null); continue }
+    const o = it as Record<string, unknown>
+    const a: StandingAdjust = {}
+    if (Array.isArray(o.c) && o.c.length === 4) {
+      const c = o.c.map((n) => num(n, 0, 0.95) ?? 0) as [number, number, number, number]
+      if (c.some((n) => n > 0) && c[0] + c[2] < 0.95 && c[1] + c[3] < 0.95) a.c = c
+    }
+    const x = num(o.x, -100, 100), y = num(o.y, -100, 100), s = num(o.s, 0.2, 4)
+    if (x) a.x = x
+    if (y) a.y = y
+    if (s !== undefined && s !== 1) a.s = s
+    if (Object.keys(a).length) { out.push(a); any = true } else out.push(null)
+  }
+  return any ? out : undefined
+}
+
 /** 카드 발동 방식 — 'dice' 가 기본이라 저장하지 않는다(없음 = 주사위 결과만). */
 function coerceCardMatch(v: unknown): 'end' | 'any' | undefined {
   return v === 'end' || v === 'any' ? v : undefined
@@ -1237,6 +1262,7 @@ function poolSubset(c: SharedCharacter): SharedCharacter {
     currentExpression: c.currentExpression,
     standingHeight: c.standingHeight,
     vnFrame: c.vnFrame === 'center' || c.vnFrame === 'left' || c.vnFrame === 'right' ? c.vnFrame : undefined,
+    standingAdjust: coerceStandingAdjust(c.standingAdjust),
     stats: c.stats, // 토큰 위 HP/MP/SAN 바
     visibility: c.visibility
   }
@@ -3197,6 +3223,7 @@ export class RoomStore {
           ? Math.min(4000, Math.max(10, Math.round(char.standingHeight)))
           : undefined,
       vnFrame: char.vnFrame === 'center' || char.vnFrame === 'left' || char.vnFrame === 'right' ? char.vnFrame : undefined,
+      standingAdjust: coerceStandingAdjust(char.standingAdjust),
       bio: typeof char.bio === 'string' ? char.bio.slice(0, 500) : undefined // 자기소개 길이 바운드
     }
     room.characters.set(char.playerId, stored)
@@ -3269,7 +3296,9 @@ export class RoomStore {
       standingHeight:
         typeof char.standingHeight === 'number' && Number.isFinite(char.standingHeight)
           ? Math.min(4000, Math.max(10, Math.round(char.standingHeight)))
-          : undefined
+          : undefined,
+      vnFrame: char.vnFrame === 'center' || char.vnFrame === 'left' || char.vnFrame === 'right' ? char.vnFrame : undefined,
+      standingAdjust: coerceStandingAdjust(char.standingAdjust)
     }
     if (!stored.charId) return undefined
     this.setPooledCharacter(room, stored)

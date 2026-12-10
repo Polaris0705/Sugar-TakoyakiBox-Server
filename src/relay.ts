@@ -4455,7 +4455,9 @@ export function createRelay(opts?: {
         // VN 무대 스탠딩 표시 높이(px) — 숫자만 통과(setCharacter 가 40~4000 클램프·비유한 드롭). 빠지면 멀티에서 크기 미동기화.
         standingHeight: typeof req.standingHeight === 'number' ? req.standingHeight : undefined,
         // 대사창 이미지 자리(가운데/왼쪽·오른쪽 액자) — 세 값만 통과.
-        vnFrame: req.vnFrame === 'center' || req.vnFrame === 'left' || req.vnFrame === 'right' ? req.vnFrame : undefined
+        vnFrame: req.vnFrame === 'center' || req.vnFrame === 'left' || req.vnFrame === 'right' ? req.vnFrame : undefined,
+        // 표정별 세부 조정(자르기·위치·크기) — setCharacter 가 다시 정리한다.
+        standingAdjust: Array.isArray(req.standingAdjust) ? req.standingAdjust : undefined
       }
     }
 

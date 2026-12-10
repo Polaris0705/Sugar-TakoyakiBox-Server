@@ -1,0 +1,402 @@
+/*
+ * 스탠딩 표정별 세부 조정 (standingAdjust)
+ *
+ * 캐릭터 시트 › 스탠딩 · 표정의 각 칸에 '조정' 버튼 → 그 표정의 자르기·위치·크기를 미리보기 보며 맞춘다.
+ *  - 자르기: 위/아래/왼쪽/오른쪽 비율 + '여백 자동 자르기'(투명한 가장자리 찾기). 잘린 부분은 무대에서 공간도 차지하지 않는다.
+ *  - 위치: 미리보기에서 끌거나 슬라이더(무대 너비·높이 대비 %).
+ *  - 크기: 배율(30~300%).
+ * 저장: portrait.standingAdjust[i] = { c:[왼,위,오른,아래], x, y, s } — 캐릭터와 함께 동기화돼 모두에게 같게 보인다.
+ * 무대 적용: VN 무대/오버레이의 스탠딩 img 를 원본 주소로 찾아 object-view-box(자르기)·translate·scale 을 건다.
+ * (대사창 액자 모드에서는 자르기만 쓴다 — 얼굴만 잘라 액자에 넣기 좋게.)
+ */
+;(function () {
+  if (window.__tkStandAdj) return
+  window.__tkStandAdj = true
+  var AUTO = 75 // standingSize 의 기본(자동) 높이 %
+  var OVB = !!(window.CSS && CSS.supports && CSS.supports('object-view-box', 'inset(0% 0% 0% 0%)'))
+
+  var css = [
+    '.tk-adj-btn{position:absolute;right:4px;bottom:4px;z-index:2;height:24px;padding:0 7px;border:0;border-radius:6px;background:rgba(10,12,20,.78);color:#fff;font-size:11px;display:flex;align-items:center;gap:3px;cursor:pointer;opacity:.85}',
+    '.tk-adj-btn:hover{opacity:1;background:var(--sheet,var(--accent,#7b8cff))}',
+    '.tk-adj-btn.has{background:var(--sheet,var(--accent,#7b8cff));opacity:1}',
+    '.tk-adj-btn .material-symbols-outlined{font-size:14px!important}',
+    '.tk-adj-bg{position:fixed;inset:0;z-index:9600;background:rgba(0,0,0,.55);display:grid;place-items:center}',
+    '.tk-adj{width:min(940px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;border-radius:14px;background:var(--bg2,#17181f);border:1px solid var(--line2,#343645);box-shadow:0 20px 60px rgba(0,0,0,.6);color:var(--tx,#e8e8ee);display:flex;flex-direction:column}',
+    '.tk-adj-h{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--line,#2a2a32)}',
+    '.tk-adj-h b{flex:1;font-size:15px}',
+    '.tk-adj-b{display:flex;gap:16px;padding:14px;flex-wrap:wrap}',
+    '.tk-adj-stage{position:relative;flex:1 1 520px;min-width:300px;aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#0d1320;' +
+      'background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:24px 24px;border:1px solid var(--line2,#343645);touch-action:none;cursor:grab}',
+    '.tk-adj-stage.drag{cursor:grabbing}',
+    '.tk-adj-stage img{position:absolute;bottom:0;left:5%;width:auto;max-width:none;object-fit:contain;transform-origin:50% 100%;pointer-events:none;user-select:none;filter:drop-shadow(0 6px 14px rgba(0,0,0,.6))}',
+    '.tk-adj-box{position:absolute;left:4%;right:4%;bottom:4%;height:24%;border-radius:8px;background:rgba(10,14,24,.78);border:1px solid rgba(255,255,255,.18);color:rgba(255,255,255,.75);font-size:12px;padding:6px 10px;box-sizing:border-box;pointer-events:none}',
+    '.tk-adj-box b{display:block;color:#fff;margin-bottom:2px}',
+    '.tk-adj-tip{position:absolute;left:8px;top:8px;font-size:11px;color:rgba(255,255,255,.6);pointer-events:none}',
+    '.tk-adj-side{flex:0 1 330px;min-width:260px;display:flex;flex-direction:column;gap:12px}',
+    '.tk-adj-sec{display:flex;flex-direction:column;gap:6px}',
+    '.tk-adj-sec>span{font-size:12px;font-weight:700;color:var(--tx2,#c9c9d3)}',
+    '.tk-adj-row{display:flex;align-items:center;gap:8px;font-size:12px}',
+    '.tk-adj-row label{min-width:58px;color:var(--tx3,#9a9aa6)}',
+    '.tk-adj-row input[type=range]{flex:1;accent-color:var(--sheet,var(--accent,#7b8cff))}',
+    '.tk-adj-row em{font-style:normal;min-width:46px;text-align:right;font-variant-numeric:tabular-nums}',
+    '.tk-adj-crop{position:relative;align-self:flex-start;height:150px;border-radius:6px;overflow:hidden;background:#0d1320 repeating-conic-gradient(#1a1f2c 0 25%,#141824 0 50%) 0 0/14px 14px}',
+    '.tk-adj-crop img{display:block;height:150px;width:auto}',
+    '.tk-adj-crop i{position:absolute;background:rgba(0,0,0,.6);pointer-events:none}',
+    '.tk-adj-crop s{position:absolute;border:1.5px dashed #fff;pointer-events:none}',
+    '.tk-adj-f{display:flex;gap:8px;justify-content:flex-end;padding:12px 14px;border-top:1px solid var(--line,#2a2a32);flex-wrap:wrap}',
+    '.tk-adj-f .sp{flex:1}',
+    '.tk-adj-msg{font-size:11px;color:var(--tx3,#9a9aa6);min-height:14px}'
+  ].join('\n')
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag)
+    if (cls) e.className = cls
+    if (text != null) e.textContent = text
+    return e
+  }
+  function icon(name) {
+    var s = el('span', 'material-symbols-outlined', name)
+    s.setAttribute('aria-hidden', 'true')
+    return s
+  }
+  function resolve(u) {
+    var ta = document.querySelector('textarea[data-chat-input]')
+    var r = u
+    try { r = (ta && ta.__tkExpr && ta.__tkExpr.resolve(u)) || u } catch (e) {}
+    try { return new URL(r, location.href).href } catch (e) { return r }
+  }
+  function keyOf(u) { return !u ? '' : u.length > 400 ? u.length + ':' + u.slice(0, 200) + u.slice(-120) : u }
+  function isDefault(a) { return !a || ((!a.c || !a.c.some(function (n) { return n > 0 })) && !a.x && !a.y && (a.s == null || a.s === 1)) }
+  function clean(a) {
+    if (isDefault(a)) return null
+    var o = {}
+    if (a.c && a.c.some(function (n) { return n > 0 })) o.c = a.c.map(function (n) { return Math.round(n * 1000) / 1000 })
+    if (a.x) o.x = Math.round(a.x * 10) / 10
+    if (a.y) o.y = Math.round(a.y * 10) / 10
+    if (a.s != null && a.s !== 1) o.s = Math.round(a.s * 100) / 100
+    return o
+  }
+
+  // ── 무대에 적용 ──
+  var lookup = {}, lookupSig = ''
+  function rebuild() {
+    var I = window.__tkIdx
+    if (!I) return
+    var list = []
+    try { var r = I.conn.getState().roster || {}; Object.keys(r).forEach(function (k) { list.push([r[k].standings, r[k].standingAdjust]) }) } catch (e) {}
+    try { var cs = I.chars.getState().characters || {}; Object.keys(cs).forEach(function (k) { var p = cs[k].portrait || {}; list.push([p.standings, p.standingAdjust]) }) } catch (e) {}
+    var sig = ''
+    list.forEach(function (x) { sig += (x[0] || []).length + ':' + JSON.stringify(x[1] || null) + '|' })
+    if (sig === lookupSig) return
+    lookupSig = sig
+    lookup = {}
+    list.forEach(function (x) {
+      var st = x[0] || [], adj = x[1] || []
+      for (var i = 0; i < st.length; i++) if (adj[i] && typeof st[i] === 'string') lookup[keyOf(resolve(st[i]))] = adj[i]
+    })
+  }
+  function cropCss(c) { return 'inset(' + (c[1] * 100) + '% ' + (c[2] * 100) + '% ' + (c[3] * 100) + '% ' + (c[0] * 100) + '%)' }
+  function applyTo(img, a, stageW, stageH, frameOnly) {
+    var sig = JSON.stringify(a || null) + '|' + Math.round(stageW) + 'x' + Math.round(stageH) + (frameOnly ? 'f' : '')
+    if (img.__tkAdjSig === sig) return
+    img.__tkAdjSig = sig
+    var st = img.style
+    if (a && a.c && OVB) { st.objectViewBox = cropCss(a.c); st.clipPath = '' }
+    else if (a && a.c) { st.objectViewBox = ''; st.clipPath = cropCss(a.c) }
+    else { st.objectViewBox = ''; st.clipPath = '' }
+    if (!frameOnly && a && (a.x || a.y)) st.translate = Math.round((a.x || 0) * stageW / 100) + 'px ' + Math.round(-(a.y || 0) * stageH / 100) + 'px'
+    else st.translate = ''
+    if (!frameOnly && a && a.s && a.s !== 1) { st.scale = String(a.s); st.transformOrigin = '50% 100%' }
+    else { st.scale = ''; st.transformOrigin = '' }
+  }
+  function applyStage() {
+    var imgs = document.querySelectorAll('.center-vn img.standing-img')
+    if (!imgs.length) return
+    rebuild()
+    for (var i = 0; i < imgs.length; i++) {
+      var img = imgs[i]
+      var a = lookup[keyOf(img.currentSrc || img.src)] || null
+      var stage = img.closest('.vn-overlay-standings') || img.closest('.center-vn')
+      applyTo(img, a, stage ? stage.offsetWidth : 1000, stage ? stage.offsetHeight : 600, img.classList.contains('vnf-frame'))
+    }
+  }
+
+  // ── 시트: 조정 버튼 ──
+  function ensureButtons() {
+    var grids = document.querySelectorAll('.standing-grid')
+    for (var g = 0; g < grids.length; g++) {
+      var grid = grids[g]
+      var hook = grid.__tkStand
+      if (!hook) continue
+      var slots = grid.querySelectorAll(':scope > .standing-slot')
+      var adj = (hook.char && hook.char.portrait && hook.char.portrait.standingAdjust) || []
+      for (var i = 0; i < slots.length; i++) {
+        var th = slots[i].querySelector('.standing-thumb')
+        if (!th) continue
+        var b = th.querySelector('.tk-adj-btn')
+        if (hook.ro) { if (b) b.remove(); continue }
+        if (!b) {
+          b = el('button', 'tk-adj-btn')
+          b.type = 'button'
+          b.appendChild(icon('crop'))
+          b.appendChild(document.createTextNode('조정'))
+          b.addEventListener('click', function (e) {
+            e.stopPropagation()
+            e.preventDefault()
+            var slot = e.currentTarget.closest('.standing-slot')
+            var gr = slot && slot.parentElement
+            if (!gr || !gr.__tkStand) return
+            var idx = Array.prototype.indexOf.call(gr.querySelectorAll(':scope > .standing-slot'), slot)
+            openEditor(gr, idx)
+          })
+          th.appendChild(b)
+        }
+        var has = !isDefault(adj[i])
+        b.classList.toggle('has', has)
+        b.title = has ? '이 표정의 자르기·위치·크기 (조정됨)' : '이 표정의 자르기·위치·크기 조정'
+      }
+    }
+  }
+
+  // ── 편집 창 ──
+  function baseHeightPct(ch, stageH) {
+    var h = ch && ch.portrait && ch.portrait.standingHeight
+    if (h == null) return AUTO
+    if (h <= 100) return h
+    var ref = (document.querySelector('.mapstage, .center-map, .center-vn') || {}).clientHeight || 800
+    return Math.max(10, Math.min(100, (h / ref) * 100))
+  }
+
+  function openEditor(grid, idx) {
+    var hook = grid.__tkStand
+    var ch = hook.char
+    var p = ch.portrait || {}
+    var raw = (p.standings || [])[idx]
+    if (!raw) return
+    var src = resolve(raw)
+    var cur = (p.standingAdjust || [])[idx] || {}
+    var a = { c: (cur.c || [0, 0, 0, 0]).slice(), x: cur.x || 0, y: cur.y || 0, s: cur.s || 1 }
+
+    var bg = el('div', 'tk-adj-bg')
+    var box = el('div', 'tk-adj')
+    box.setAttribute('role', 'dialog')
+    box.setAttribute('aria-label', '표정 조정')
+    bg.appendChild(box)
+    var head = el('div', 'tk-adj-h')
+    var cmd = (p.commands || [])[idx]
+    head.appendChild(el('b', null, '표정 ' + (idx + 1) + (cmd ? ' (/' + cmd + ')' : '') + ' — 위치 · 크기 · 자르기'))
+    var x = el('button', 'iconbtn')
+    x.type = 'button'
+    x.setAttribute('aria-label', '닫기')
+    x.appendChild(icon('close'))
+    head.appendChild(x)
+    box.appendChild(head)
+
+    var body = el('div', 'tk-adj-b')
+    var stage = el('div', 'tk-adj-stage')
+    var img = el('img')
+    img.src = src
+    img.alt = ''
+    img.draggable = false
+    stage.appendChild(img)
+    var vb = el('div', 'tk-adj-box')
+    vb.appendChild(el('b', null, ch.info && ch.info.name || '이름'))
+    vb.appendChild(document.createTextNode('대사창 자리'))
+    stage.appendChild(vb)
+    stage.appendChild(el('div', 'tk-adj-tip', '그림을 끌어서 위치 조정 · 실제 맵 화면과 같은 비율'))
+    body.appendChild(stage)
+
+    var side = el('div', 'tk-adj-side')
+    function slider(label, min, max, step, get, set, fmt) {
+      var r = el('div', 'tk-adj-row')
+      var l = el('label', null, label)
+      var inp = el('input')
+      inp.type = 'range'; inp.min = min; inp.max = max; inp.step = step
+      var v = el('em')
+      l.htmlFor = inp.id = 'tkadj-' + label + '-' + Math.random().toString(36).slice(2, 7)
+      inp.addEventListener('input', function () { set(Number(inp.value)); draw() })
+      r.appendChild(l); r.appendChild(inp); r.appendChild(v)
+      r.__sync = function () { inp.value = String(get()); v.textContent = fmt(get()) }
+      return r
+    }
+    var rows = []
+    var s1 = el('div', 'tk-adj-sec')
+    s1.appendChild(el('span', null, '크기 · 위치'))
+    rows.push(slider('크기', 30, 300, 1, function () { return Math.round(a.s * 100) }, function (v) { a.s = v / 100 }, function (v) { return v + '%' }))
+    rows.push(slider('가로', -50, 50, 0.5, function () { return a.x }, function (v) { a.x = v }, function (v) { return (v > 0 ? '+' : '') + v + '%' }))
+    rows.push(slider('세로', -50, 50, 0.5, function () { return a.y }, function (v) { a.y = v }, function (v) { return (v > 0 ? '+' : '') + v + '%' }))
+    rows.slice(0, 3).forEach(function (r) { s1.appendChild(r) })
+    side.appendChild(s1)
+
+    var s2 = el('div', 'tk-adj-sec')
+    s2.appendChild(el('span', null, '자르기 (여백 줄이기)'))
+    var cropBox = el('div', 'tk-adj-crop')
+    var cimg = el('img')
+    cimg.src = src
+    cimg.alt = '원본'
+    cropBox.appendChild(cimg)
+    var shades = [el('i'), el('i'), el('i'), el('i')]
+    shades.forEach(function (s) { cropBox.appendChild(s) })
+    var rect = el('s')
+    cropBox.appendChild(rect)
+    s2.appendChild(cropBox)
+    ;[['위', 1], ['아래', 3], ['왼쪽', 0], ['오른쪽', 2]].forEach(function (d) {
+      var r = slider(d[0], 0, 45, 0.5, function () { return Math.round(a.c[d[1]] * 1000) / 10 }, function (v) {
+        a.c[d[1]] = v / 100
+        var o = d[1] === 0 ? 2 : d[1] === 2 ? 0 : d[1] === 1 ? 3 : 1
+        if (a.c[d[1]] + a.c[o] > 0.9) a.c[d[1]] = 0.9 - a.c[o]
+      }, function (v) { return v + '%' })
+      rows.push(r)
+      s2.appendChild(r)
+    })
+    var autoRow = el('div', 'tk-adj-row')
+    var autoBtn = el('button', 'btn sm')
+    autoBtn.type = 'button'
+    autoBtn.appendChild(icon('auto_fix_high'))
+    autoBtn.appendChild(document.createTextNode(' 여백 자동 자르기'))
+    var msg = el('span', 'tk-adj-msg')
+    autoRow.appendChild(autoBtn)
+    autoRow.appendChild(msg)
+    s2.appendChild(autoRow)
+    side.appendChild(s2)
+    body.appendChild(side)
+    box.appendChild(body)
+
+    var foot = el('div', 'tk-adj-f')
+    function btn(label, cls, fn) { var b = el('button', 'btn sm' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.addEventListener('click', fn); foot.appendChild(b); return b }
+    btn('이 표정 초기화', '', function () { a = { c: [0, 0, 0, 0], x: 0, y: 0, s: 1 }; draw() })
+    btn('모든 표정에 똑같이 적용', '', function () { save(true) }).title = '자르기·위치·크기를 이 캐릭터의 모든 표정에 복사해 저장'
+    foot.appendChild(el('span', 'sp'))
+    btn('취소', '', close)
+    btn('저장', 'pri', function () { save(false) })
+    box.appendChild(foot)
+
+    function draw() {
+      rows.forEach(function (r) { r.__sync() })
+      var H = stage.clientHeight || 300, W = stage.clientWidth || 530
+      img.style.height = baseHeightPct(ch) + '%'
+      img.style.maxHeight = '98%'
+      if (OVB) { img.style.objectViewBox = a.c.some(function (n) { return n > 0 }) ? cropCss(a.c) : '' }
+      else img.style.clipPath = a.c.some(function (n) { return n > 0 }) ? cropCss(a.c) : ''
+      img.style.translate = Math.round(a.x * W / 100) + 'px ' + Math.round(-a.y * H / 100) + 'px'
+      img.style.scale = String(a.s)
+      // 자르기 미리보기 음영
+      var cw = cimg.clientWidth || 100, chh = cimg.clientHeight || 150
+      var L = a.c[0] * cw, T = a.c[1] * chh, R = a.c[2] * cw, B = a.c[3] * chh
+      cropBox.style.width = cw + 'px'
+      shades[0].style.cssText = 'left:0;top:0;width:' + cw + 'px;height:' + T + 'px'
+      shades[1].style.cssText = 'left:0;bottom:0;width:' + cw + 'px;height:' + B + 'px'
+      shades[2].style.cssText = 'left:0;top:' + T + 'px;width:' + L + 'px;height:' + Math.max(0, chh - T - B) + 'px'
+      shades[3].style.cssText = 'right:0;top:' + T + 'px;width:' + R + 'px;height:' + Math.max(0, chh - T - B) + 'px'
+      rect.style.cssText = 'left:' + L + 'px;top:' + T + 'px;width:' + Math.max(0, cw - L - R) + 'px;height:' + Math.max(0, chh - T - B) + 'px'
+    }
+    cimg.addEventListener('load', draw)
+    img.addEventListener('load', draw)
+
+    // 끌어서 위치
+    var dragging = null
+    stage.addEventListener('pointerdown', function (e) {
+      dragging = { x: e.clientX, y: e.clientY, ax: a.x, ay: a.y }
+      stage.classList.add('drag')
+      stage.setPointerCapture(e.pointerId)
+    })
+    stage.addEventListener('pointermove', function (e) {
+      if (!dragging) return
+      var W = stage.clientWidth, H = stage.clientHeight
+      a.x = Math.max(-50, Math.min(50, Math.round((dragging.ax + (e.clientX - dragging.x) / W * 100) * 2) / 2))
+      a.y = Math.max(-50, Math.min(50, Math.round((dragging.ay - (e.clientY - dragging.y) / H * 100) * 2) / 2))
+      draw()
+    })
+    function endDrag() { dragging = null; stage.classList.remove('drag') }
+    stage.addEventListener('pointerup', endDrag)
+    stage.addEventListener('pointercancel', endDrag)
+
+    autoBtn.addEventListener('click', function () {
+      msg.textContent = '찾는 중…'
+      trimBounds(src, function (err, c) {
+        if (err) { msg.textContent = err; return }
+        a.c = c
+        msg.textContent = c.some(function (n) { return n > 0.001 }) ? '투명한 여백을 잘랐어요.' : '잘라낼 투명 여백이 없어요.'
+        draw()
+      })
+    })
+
+    function close() { bg.remove(); document.removeEventListener('keydown', onKey, true) }
+    function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); close() } }
+    document.addEventListener('keydown', onKey, true)
+    x.addEventListener('click', close)
+    bg.addEventListener('mousedown', function (e) { if (e.target === bg) close() })
+
+    function save(all) {
+      var hk = grid.__tkStand || hook
+      var c0 = hk.char
+      var pp = c0.portrait || {}
+      var n = (pp.standings || []).length
+      var arr = (pp.standingAdjust || []).slice(0, n)
+      while (arr.length < n) arr.push(null)
+      var v = clean(a)
+      if (all) for (var i = 0; i < n; i++) arr[i] = v ? JSON.parse(JSON.stringify(v)) : null
+      else arr[idx] = v
+      var any = arr.some(function (q) { return !!q })
+      var next = Object.assign({}, c0, { portrait: Object.assign({}, pp, { standingAdjust: any ? arr : void 0 }) })
+      try { hk.save(next) } catch (e) { msg.textContent = '저장하지 못했어요: ' + e.message; return }
+      lookupSig = ''
+      close()
+    }
+
+    document.body.appendChild(bg)
+    requestAnimationFrame(draw)
+  }
+
+  // 투명 여백 찾기 — 그림을 캔버스에 그려 알파가 있는 범위를 잰다.
+  function trimBounds(src, cb) {
+    var im = new Image()
+    if (!/^data:|^blob:/.test(src)) im.crossOrigin = 'anonymous'
+    im.onload = function () {
+      try {
+        var W = im.naturalWidth, H = im.naturalHeight
+        var k = Math.min(1, 600 / Math.max(W, H))
+        var w = Math.max(1, Math.round(W * k)), h = Math.max(1, Math.round(H * k))
+        var cv = document.createElement('canvas')
+        cv.width = w; cv.height = h
+        var ctx = cv.getContext('2d', { willReadFrequently: true })
+        ctx.drawImage(im, 0, 0, w, h)
+        var d = ctx.getImageData(0, 0, w, h).data
+        var minX = w, minY = h, maxX = -1, maxY = -1
+        for (var yy = 0; yy < h; yy++) for (var xx = 0; xx < w; xx++) {
+          if (d[(yy * w + xx) * 4 + 3] > 12) {
+            if (xx < minX) minX = xx
+            if (xx > maxX) maxX = xx
+            if (yy < minY) minY = yy
+            if (yy > maxY) maxY = yy
+          }
+        }
+        if (maxX < 0) return cb('그림이 전부 투명해요.')
+        var pad = 1
+        var c = [Math.max(0, minX - pad) / w, Math.max(0, minY - pad) / h, Math.max(0, w - 1 - maxX - pad) / w, Math.max(0, h - 1 - maxY - pad) / h]
+        c = c.map(function (n) { return Math.round(Math.min(0.45, n) * 1000) / 1000 })
+        cb(null, c)
+      } catch (e) {
+        cb('이 그림은 자동으로 잴 수 없어요 — 슬라이더로 맞춰 주세요.')
+      }
+    }
+    im.onerror = function () { cb('그림을 불러오지 못했어요 — 슬라이더로 맞춰 주세요.') }
+    im.src = src
+  }
+
+  var queued = false
+  function tick() { queued = false; ensureButtons(); applyStage() }
+  function schedule() { if (!queued) { queued = true; requestAnimationFrame(tick) } }
+  function start() {
+    var s = el('style')
+    s.id = 'tk-adj-style'
+    s.textContent = css
+    document.head.appendChild(s)
+    new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'class'] })
+    window.addEventListener('resize', function () { var im = document.querySelectorAll('.center-vn img.standing-img'); for (var i = 0; i < im.length; i++) im[i].__tkAdjSig = ''; schedule() })
+    setInterval(schedule, 1500)
+    schedule()
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start)
+  else start()
+})()

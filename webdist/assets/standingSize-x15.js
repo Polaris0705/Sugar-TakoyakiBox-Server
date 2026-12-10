@@ -139,6 +139,23 @@
     var scope = row.parentElement || document
     var pick = scope.querySelector('.standing-slot.on .standing-thumb img') || scope.querySelector('.standing-thumb img')
     var src = pick && pick.getAttribute('src')
+    // 표정별 조정(자르기·위치·크기)도 미리보기에 반영
+    var adj = null
+    try {
+      var slot = pick && pick.closest('.standing-slot'), grid = slot && slot.parentElement
+      if (grid && grid.__tkStand) {
+        var idx = Array.prototype.indexOf.call(grid.querySelectorAll(':scope > .standing-slot'), slot)
+        adj = ((grid.__tkStand.char.portrait || {}).standingAdjust || [])[idx] || null
+      }
+    } catch (e) {}
+    var c = adj && adj.c
+    var box = c ? 'inset(' + c[1] * 100 + '% ' + c[2] * 100 + '% ' + c[3] * 100 + '% ' + c[0] * 100 + '%)' : ''
+    if (window.CSS && CSS.supports && CSS.supports('object-view-box', 'inset(0% 0% 0% 0%)')) P.img.style.objectViewBox = box
+    else P.img.style.clipPath = box
+    var SW = P.stage.clientWidth || 360, SH = P.stage.clientHeight || 200
+    P.img.style.translate = adj && (adj.x || adj.y) ? Math.round((adj.x || 0) * SW / 100) + 'px ' + Math.round(-(adj.y || 0) * SH / 100) + 'px' : ''
+    P.img.style.scale = adj && adj.s ? String(adj.s) : ''
+    P.img.style.transformOrigin = '50% 100%'
     if (src) {
       if (P.img.getAttribute('src') !== src) P.img.src = src
       P.img.style.display = ''

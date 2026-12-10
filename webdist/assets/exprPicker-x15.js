@@ -194,6 +194,24 @@
     render(ta, api, tok)
   }
 
+  // 채팅 '표정' 버튼 — @ 없이 바로 연다(고르면 입력창 글자는 그대로).
+  window.__tkExprOpen = function (ta) {
+    if (!ta) return
+    var api = ta.__tkExpr
+    try { ta.focus() } catch (e) {}
+    var pos = ta.selectionStart == null ? (ta.value || '').length : ta.selectionStart
+    if (!api || !api.char) {
+      var p = ensurePop()
+      p.innerHTML = ''
+      p.appendChild(el('div', 'xp-empty', '말할 캐릭터를 먼저 고르세요 (입력창 위 캐릭터 선택).'))
+      p.style.display = 'flex'
+      state = { ta: ta, api: api, items: [], sel: 0, tok: { start: pos, end: pos, q: '' } }
+      place(ta)
+      return
+    }
+    render(ta, api, { start: pos, end: pos, q: '' })
+  }
+
   function start() {
     var st = document.createElement('style')
     st.id = 'xp-style'
