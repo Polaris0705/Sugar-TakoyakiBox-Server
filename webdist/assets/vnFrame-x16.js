@@ -7,7 +7,7 @@
  * - 화면이 작으면 무대 높이 42%·너비 32% 안으로 줄인다.
  * - 대사창을 끌어 옮기거나 크기를 바꾸면 액자도 따라간다.
  * 어떤 자리에 띄울지는 Room 번들이 img 에 data-vnf 로 달아 준다(캐릭터별 동기화 값).
- * ⚠ 웹판(webdist/assets/vnFrame-x15.js)과 설치판(out/renderer/assets/vnFrame.js)은 같은 파일이다.
+ * ⚠ 웹판(webdist/assets/vnFrame-x16.js)과 설치판(out/renderer/assets/vnFrame.js)은 같은 파일이다.
  */
 ;(function () {
   'use strict'
@@ -15,7 +15,7 @@
   window.__tkVnFrame = true
 
   var GAP = 8
-  var PROPS = ['position', 'left', 'right', 'top', 'bottom', 'transform', 'height', 'width', 'max-height', 'max-width', 'translate', 'scale']
+  var PROPS = ['position', 'left', 'right', 'top', 'bottom', 'transform', 'height', 'width', 'max-height', 'max-width', 'translate', 'scale', 'object-fit', 'object-position', 'display']
 
   function reset(img) {
     if (!img.__vnfOn) return
@@ -24,7 +24,36 @@
     img.__vnfOn = false
   }
 
-  function place(img, mode) {
+  // ── 모바일: 스탠딩 대신 두상 액자 ──
+  // 그 표정의 두상(없으면 대표 두상)으로 바꿔 끼우고, 두상이 없으면 스탠딩 윗부분(얼굴 쪽)을 정사각형으로 잘라 보인다.
+  function isMobile() { return document.documentElement.hasAttribute('data-mobile') }
+  function resolve(u) {
+    var ta = document.querySelector('textarea[data-chat-input]')
+    var r = u
+    try { r = (ta && ta.__tkExpr && ta.__tkExpr.resolve(u)) || u } catch (e) {}
+    try { return new URL(r, location.href).href } catch (e) { return r }
+  }
+  var heads = {}, headsSig = ''
+  function rebuildHeads() {
+    var I = window.__tkIdx
+    if (!I) return
+    var list = []
+    try { var ro = I.conn.getState().roster || {}; Object.keys(ro).forEach(function (k) { var c = ro[k]; list.push([c.standings, c.headshots, c.headshot]) }) } catch (e) {}
+    try { var cs = I.chars.getState().characters || {}; Object.keys(cs).forEach(function (k) { var p = cs[k].portrait || {}; list.push([p.standings, p.headshots, p.headshot]) }) } catch (e) {}
+    var sig = list.map(function (x) { return (x[0] || []).length + ':' + (x[1] || []).join(',').length + ':' + String(x[2] || '').length }).join('|')
+    if (sig === headsSig) return
+    headsSig = sig
+    heads = {}
+    list.forEach(function (x) {
+      var st = x[0] || [], hs = x[1] || []
+      for (var i = 0; i < st.length; i++) {
+        var h = hs[i] || x[2]
+        if (st[i] && h && h !== st[i]) heads[resolve(st[i])] = resolve(h)
+      }
+    })
+  }
+
+  function place(img, mode, head) {
     var nw = img.naturalWidth
     var nh = img.naturalHeight
     if (!nw || !nh) {
@@ -52,6 +81,11 @@
     var r = Math.min(maxH / nh, maxW / nw, 1)
     var w = Math.max(1, Math.round(nw * r))
     var h = Math.max(1, Math.round(nh * r))
+    if (head) {
+      // 정사각 두상 — 무대 높이 26%·너비 34% 안, 원본의 1.5배 이상으로는 키우지 않는다.
+      var sq = Math.min((sr.height * 0.26) / scale, (sr.width * 0.34) / scale, Math.max(nw, nh) * 1.5)
+      w = h = Math.max(1, Math.round(sq))
+    }
     var bottomY = br ? br.top - GAP : sr.top + sr.height * 0.7 // 화면 좌표
     var y = (bottomY - pr.top) / scale - h
     var x
@@ -62,7 +96,7 @@
       var leftX = br ? br.left : sr.left + 16
       x = (leftX - pr.left) / scale
     }
-    var sig = [mode, Math.round(x), Math.round(y), w, h].join(',')
+    var sig = [mode, Math.round(x), Math.round(y), w, h, head ? 'h' + (img.__vnfSwap ? 1 : 0) : ''].join(',')
     if (img.__vnfOn && img.__vnfSig === sig) return
     var st = img.style
     st.setProperty('position', 'absolute', 'important')
@@ -77,6 +111,13 @@
     st.setProperty('height', h + 'px', 'important')
     st.setProperty('max-width', 'none', 'important')
     st.setProperty('max-height', 'none', 'important')
+    if (head) {
+      st.setProperty('object-fit', 'cover', 'important')
+      st.setProperty('object-position', img.__vnfSwap ? '50% 50%' : '50% 6%', 'important')
+    } else {
+      st.removeProperty('object-fit')
+      st.removeProperty('object-position')
+    }
     img.classList.add('vnf-frame')
     img.__vnfOn = true
     img.__vnfSig = sig
@@ -89,11 +130,24 @@
     requestAnimationFrame(function () {
       queued = false
       var imgs = document.querySelectorAll('.center-vn img.standing-img')
+      var mob = isMobile()
+      if (mob) rebuildHeads()
       for (var i = 0; i < imgs.length; i++) {
         var img = imgs[i]
         var mode = img.getAttribute('data-vnf')
         try {
-          if (mode === 'left' || mode === 'right') place(img, mode)
+          if (mob) {
+            // 여러 명이 서 있어도 지금 말하는 사람만 액자로(나머지는 숨김), 퇴장 연출 이미지는 숨김.
+            var idle = imgs.length > 1 && (img.classList.contains('idle') || img.classList.contains('standing-exit'))
+            if (idle) { img.style.setProperty('display', 'none', 'important'); img.__vnfOn = true; continue }
+            img.style.removeProperty('display')
+            if (img.__vnfSwap && img.src !== img.__vnfSwap) img.__vnfSwap = null // React 가 새 그림으로 바꿈
+            if (!img.__vnfSwap) {
+              var hs = heads[img.currentSrc || img.src]
+              if (hs) { img.__vnfSwap = hs; img.src = hs }
+            }
+            place(img, mode === 'right' ? 'right' : 'left', true)
+          } else if (mode === 'left' || mode === 'right') place(img, mode)
           else reset(img)
         } catch (e) {}
       }

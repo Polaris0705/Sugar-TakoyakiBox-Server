@@ -76,8 +76,9 @@
     '.tk-draw{position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:7;display:none;gap:2px;padding:4px;border-radius:10px;background:color-mix(in srgb,var(--bg2,#15151a) 94%,transparent);border:1px solid var(--line2,#343645);box-shadow:0 8px 24px rgba(0,0,0,.4)}',
     'body.tk-coco.tk-draw-on .tk-draw{display:flex}',
     '.tk-draw .tk-nb{min-width:52px;height:44px}',
-    '.tk-expr-btn{display:none}',
-    'body.tk-coco .tk-expr-btn{display:inline-flex}',
+    '.tk-chat-btn{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}',
+    '.tk-chat-btn.on{color:var(--accent,#8ea2ff)!important;border-color:var(--accent,#8ea2ff)!important}',
+    '.tk-chat-btn .material-symbols-outlined{font-size:16px!important}',
     // 설정 › 화면 배치
     '.tk-set{margin:8px 0 4px;display:flex;gap:10px;flex-wrap:wrap}',
     '.tk-set label{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--line2,#343645);cursor:pointer;font-size:13px}',
@@ -445,26 +446,42 @@
     })
   }
 
-  // ── 채팅: 표정 버튼 ──
+  // ── 채팅 입력 옆: 표정 · 꾸미기 · 북마크 · 선택지 (모든 화면 배치·모바일 공통) ──
+  var CHAT_BTNS = [
+    { k: 'expr', icon: 'mood', label: '표정', title: '표정 고르기 (입력창에 @ 를 쳐도 열려요)', run: function (ta) { if (ta && window.__tkExprOpen) window.__tkExprOpen(ta) } },
+    { k: 'decor', icon: 'palette', label: '꾸미기', title: '채팅 꾸미기 (글자색·배경·크기·루비·스크립트)', t: '채팅 꾸미기' },
+    { k: 'bm', icon: 'bookmarks', label: '북마크', title: '꾸미기 북마크 (저장한 효과·문구)', t: '꾸미기 북마크' },
+    { k: 'quiz', icon: 'quiz', label: '선택지', title: '선택지 만들기 (결과는 GM만 봄)', t: '선택지 만들기' }
+  ]
   function ensureChat() {
     var opts = document.querySelectorAll('.cin-opts')
     for (var i = 0; i < opts.length; i++) {
       var o = opts[i]
-      if (o.querySelector('.tk-expr-btn')) continue
-      var b = el('button', 'q tk-expr-btn')
-      b.type = 'button'
-      b.title = '표정 고르기 (입력창에 @ 를 쳐도 열려요)'
-      b.appendChild(icon('mood'))
-      b.appendChild(document.createTextNode(' 표정'))
-      b.addEventListener('mousedown', function (e) { e.preventDefault() })
-      b.addEventListener('click', (function (opt) {
-        return function () {
-          var root = opt.closest('.cin') || opt.parentElement
-          var ta = (root && root.querySelector('textarea[data-chat-input]')) || document.querySelector('textarea[data-chat-input]')
-          if (ta && window.__tkExprOpen) window.__tkExprOpen(ta)
+      var first = o.firstChild
+      CHAT_BTNS.forEach(function (d) {
+        var b = o.querySelector('.tk-cb-' + d.k)
+        var target = d.t ? byTitle(d.t) : true
+        if (!target) { if (b) b.style.display = 'none'; return }
+        if (!b) {
+          b = el('button', 'q tk-chat-btn tk-cb-' + d.k)
+          b.type = 'button'
+          b.title = d.title
+          b.appendChild(icon(d.icon))
+          b.appendChild(document.createTextNode(' ' + d.label))
+          b.addEventListener('mousedown', function (e) { e.preventDefault() })
+          b.addEventListener('click', (function (opt) {
+            return function () {
+              if (d.run) {
+                var root = opt.closest('.cin') || opt.parentElement
+                d.run((root && root.querySelector('textarea[data-chat-input]')) || document.querySelector('textarea[data-chat-input]'))
+              } else press(byTitle(d.t))
+            }
+          })(o))
+          o.insertBefore(b, first)
         }
-      })(o))
-      o.insertBefore(b, o.firstChild)
+        b.style.display = ''
+        if (d.t) b.classList.toggle('on', !!(target.classList && target.classList.contains('on')))
+      })
     }
   }
 
