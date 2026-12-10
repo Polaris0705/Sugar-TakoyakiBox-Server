@@ -7,7 +7,7 @@
  * - 화면이 작으면 무대 높이 42%·너비 32% 안으로 줄인다.
  * - 대사창을 끌어 옮기거나 크기를 바꾸면 액자도 따라간다.
  * 어떤 자리에 띄울지는 Room 번들이 img 에 data-vnf 로 달아 준다(캐릭터별 동기화 값).
- * ⚠ 웹판(webdist/assets/vnFrame-x13.js)과 설치판(out/renderer/assets/vnFrame.js)은 같은 파일이다.
+ * ⚠ 웹판(webdist/assets/vnFrame-x14.js)과 설치판(out/renderer/assets/vnFrame.js)은 같은 파일이다.
  */
 ;(function () {
   'use strict'
@@ -102,7 +102,8 @@
 
   var css =
     '.center-vn img.standing-img.vnf-frame{object-fit:contain;box-sizing:border-box;border:2px solid rgba(255,255,255,.85);' +
-    'border-radius:10px;background:rgba(0,0,0,.35);box-shadow:0 6px 24px rgba(0,0,0,.45);z-index:3;animation:none!important;filter:none!important}'
+    'border-radius:10px;background:rgba(0,0,0,.35);box-shadow:0 6px 24px rgba(0,0,0,.45);z-index:3;animation:none!important;filter:none!important}' +
+    '.vn-box.vn-box-closable{cursor:pointer}.vn-box.vn-box-closable .vn-text{cursor:pointer}'
 
   function start() {
     var el = document.createElement('style')

@@ -3194,7 +3194,7 @@ export class RoomStore {
       // 스탠딩 표시 높이(px) — 유한수만, 40~4000 으로 클램프. 비유한/미설정은 undefined(기본 92%).
       standingHeight:
         typeof char.standingHeight === 'number' && Number.isFinite(char.standingHeight)
-          ? Math.min(4000, Math.max(40, Math.round(char.standingHeight)))
+          ? Math.min(4000, Math.max(10, Math.round(char.standingHeight)))
           : undefined,
       vnFrame: char.vnFrame === 'center' || char.vnFrame === 'left' || char.vnFrame === 'right' ? char.vnFrame : undefined,
       bio: typeof char.bio === 'string' ? char.bio.slice(0, 500) : undefined // 자기소개 길이 바운드
@@ -3268,7 +3268,7 @@ export class RoomStore {
       currentExpression: Math.min(Math.max(0, char.currentExpression), max),
       standingHeight:
         typeof char.standingHeight === 'number' && Number.isFinite(char.standingHeight)
-          ? Math.min(4000, Math.max(40, Math.round(char.standingHeight)))
+          ? Math.min(4000, Math.max(10, Math.round(char.standingHeight)))
           : undefined
     }
     if (!stored.charId) return undefined
