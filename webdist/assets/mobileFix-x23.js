@@ -60,7 +60,16 @@
     // ── 모든 화면: 캐릭터 시트 긴 글·긴 주소가 칸 밖으로 넘치지 않게 줄바꿈 ──
     '.sheet .mbody,.sheet .hs-id{overflow-wrap:anywhere}',
     '.sheet .info>*,.sheet .mbody [class*=grid]>*{min-width:0}',
-    '.sheet .info .v,.sheet .info label{overflow-wrap:anywhere;min-width:0}'
+    '.sheet .info .v,.sheet .info label{overflow-wrap:anywhere;min-width:0}',
+    '.sheet .oskill{min-width:0;max-width:100%}',
+    '.sheet *:has(>.oskill){min-width:0}',
+    '.sheet .oskill .nm{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.3}',
+    // ── 모바일 시트 탭: 옆으로 잘리던 줄 대신 같은 너비 칸으로 정렬(3개 이하 한 줄, 4개 2칸, 5~6개 3칸, 7개 이상 4칸) ──
+    M + '.sheet-tabs{display:grid!important;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;overflow:visible!important;padding:8px 10px!important}',
+    M + '.sheet-tabs:has(>.stab:nth-child(4)){grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}',
+    M + '.sheet-tabs:has(>.stab:nth-child(5)){grid-template-columns:repeat(3,minmax(0,1fr))}',
+    M + '.sheet-tabs:has(>.stab:nth-child(7)){grid-template-columns:repeat(4,minmax(0,1fr))}',
+    M + '.sheet-tabs>.stab{display:flex;align-items:center;justify-content:center;text-align:center;min-width:0;padding:8px 4px!important;border-radius:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}'
   ].join('\n')
 
   function el(tag, cls, text) {
