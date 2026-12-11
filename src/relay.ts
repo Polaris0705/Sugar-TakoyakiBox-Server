@@ -12,6 +12,7 @@ import {
 } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { brotliCompress, gzip, constants as zlibConstants } from 'node:zlib'
 import { getHeapStatistics } from 'node:v8'
 import { Server } from 'socket.io'
 import type {
@@ -825,6 +826,59 @@ export function createRelay(opts?: {
     } catch {
       return null // 미존재 — 404 JSON 폴백
     }
+  }
+
+  // 웹판 정적 파일 압축 전송 — JS/CSS/HTML 등 글자 파일을 brotli(없으면 gzip)로 줄여 보낸다(앱 코드 약 70% 감소).
+  // 파일마다 한 번만 압축해 메모리에 둔다(키에 ETag 포함 → 재배포로 파일이 바뀌면 자동으로 새로 압축). 상한 48MB.
+  const webZipCache = new Map<string, Buffer>()
+  let webZipBytes = 0
+  const webZipPending = new Map<string, Promise<Buffer | null>>()
+  const isZippable = (type: string, size: number): boolean =>
+    size >= 1024 &&
+    (type.startsWith('text/') || type.startsWith('application/javascript') || type.startsWith('application/json') || type.startsWith('image/svg'))
+  const pickWebEncoding = (req: IncomingMessage): 'br' | 'gzip' | null => {
+    const ae = String(req.headers['accept-encoding'] || '')
+    if (/(^|[\s,])br([\s;,]|$)/.test(ae)) return 'br'
+    if (/(^|[\s,])gzip([\s;,]|$)/.test(ae)) return 'gzip'
+    return null
+  }
+  const getWebZip = (path: string, etag: string, enc: 'br' | 'gzip'): Promise<Buffer | null> => {
+    const key = enc + '|' + etag + '|' + path
+    const hit = webZipCache.get(key)
+    if (hit) return Promise.resolve(hit)
+    const pend = webZipPending.get(key)
+    if (pend) return pend
+    const p = new Promise<Buffer | null>((resolveZip) => {
+      let raw: Buffer
+      try {
+        raw = readFileSync(path)
+      } catch {
+        resolveZip(null)
+        return
+      }
+      const done = (err: Error | null, out: Buffer): void => {
+        if (err || !out || out.length >= raw.length) {
+          resolveZip(null)
+          return
+        }
+        if (webZipBytes + out.length <= 48 * 1024 * 1024) {
+          webZipCache.set(key, out)
+          webZipBytes += out.length
+        }
+        resolveZip(out)
+      }
+      if (enc === 'br') {
+        brotliCompress(
+          raw,
+          { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: raw.length } },
+          done
+        )
+      } else {
+        gzip(raw, { level: 9 }, done)
+      }
+    }).finally(() => webZipPending.delete(key))
+    webZipPending.set(key, p)
+    return p
   }
 
   const handler = (req: IncomingMessage, res: ServerResponse): void => {
@@ -3428,9 +3482,13 @@ export function createRelay(opts?: {
     if ((req.method === 'GET' || req.method === 'HEAD') && req.url) {
       const f = resolveWebFile(req.url)
       if (f) {
+        // 압축 전송 대상이면 인코딩별로 ETag 를 나눈다(같은 태그로 압축본·원본을 섞어 쓰지 않게).
+        const zipEnc = isZippable(f.type, f.size) ? pickWebEncoding(req) : null
+        if (isZippable(f.type, f.size)) res.setHeader('Vary', 'Origin, Accept-Encoding')
+        const etagOut = zipEnc ? f.etag.replace(/"$/, '-' + zipEnc + '"') : f.etag
         // 재검증이 304 로 끝나게(약검증자 — 크기+수정시각. 재배포로 파일이 바뀌면 태그도 바뀐다).
-        if (req.headers['if-none-match'] === f.etag) {
-          const head304: Record<string, string> = { etag: f.etag }
+        if (req.headers['if-none-match'] === etagOut) {
+          const head304: Record<string, string> = { etag: etagOut }
           // 304 에 빠진 헤더는 브라우저가 캐시본의 것을 그대로 쓴다. 정책만 바뀌고 파일은 그대로인 배포에서
           // 옛 정책이 계속 적용되지 않도록, 재검증 응답에도 같은 정책을 실어 보낸다.
           if (f.type.startsWith('text/html')) head304['content-security-policy'] = WEB_CSP
@@ -3450,6 +3508,29 @@ export function createRelay(opts?: {
         }
         // 문서에만 정책을 건다(스크립트·스타일 파일에 붙여 봐야 의미가 없고, 하위 리소스는 문서 정책을 따른다).
         if (f.type.startsWith('text/html')) head['content-security-policy'] = WEB_CSP
+        if (zipEnc) {
+          // 압축본 — 처음 한 번만 압축하고 이후엔 메모리에서 바로 보낸다. 압축 실패·이득 없음이면 원본으로.
+          getWebZip(f.path, f.etag, zipEnc).then(
+            (buf) => {
+              if (res.headersSent || res.destroyed) return
+              if (buf) {
+                res.writeHead(200, { ...head, 'content-length': buf.length, 'content-encoding': zipEnc, etag: etagOut })
+                res.end(req.method === 'HEAD' ? undefined : buf)
+                return
+              }
+              res.writeHead(200, head)
+              if (req.method === 'HEAD') {
+                res.end()
+                return
+              }
+              const st = createReadStream(f.path)
+              st.on('error', () => res.destroy())
+              st.pipe(res)
+            },
+            () => res.destroy()
+          )
+          return
+        }
         res.writeHead(200, head)
         if (req.method === 'HEAD') {
           res.end()
