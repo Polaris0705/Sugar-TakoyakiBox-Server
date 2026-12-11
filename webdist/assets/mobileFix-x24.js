@@ -69,7 +69,10 @@
     M + '.sheet-tabs:has(>.stab:nth-child(4)){grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr))}',
     M + '.sheet-tabs:has(>.stab:nth-child(5)){grid-template-columns:repeat(3,minmax(0,1fr))}',
     M + '.sheet-tabs:has(>.stab:nth-child(7)){grid-template-columns:repeat(4,minmax(0,1fr))}',
-    M + '.sheet-tabs>.stab{display:flex;align-items:center;justify-content:center;text-align:center;min-width:0;padding:8px 4px!important;border-radius:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}'
+    M + '.sheet-tabs>.stab{display:flex;align-items:center;justify-content:center;text-align:center;min-width:0;padding:8px 4px!important;border-radius:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:16px;height:34px;box-sizing:border-box}',
+    // 기본 글꼴(맑은 고딕)이 없는 폰에서는 한글과 '·' 가 서로 다른 시스템 글꼴로 그려져 '·' 가 든 탭만 1~2px 내려앉는다.
+    // 그런 폰에선 탭 글꼴을 앱에 들어 있는 Pretendard 하나로 통일해 모든 탭 높이를 같게 한다(글꼴을 직접 고른 경우는 그대로).
+    'html.tk-sysfont[data-mobile] .sheet-tabs>.stab{font-family:"Pretendard Variable",Pretendard,sans-serif}'
   ].join('\n')
 
   function el(tag, cls, text) {
@@ -151,6 +154,13 @@
   }
   var q = false
   function schedule() { if (!q) { q = true; requestAnimationFrame(function () { q = false; ensure() }) } }
+  function fontCheck() {
+    try {
+      var f = (getComputedStyle(document.documentElement).getPropertyValue('--font-ui') || '').trim()
+      var sys = !f || /^['"]?Malgun Gothic/.test(f)
+      document.documentElement.classList.toggle('tk-sysfont', sys && !/Windows/.test(navigator.userAgent))
+    } catch (e) {}
+  }
   function start() {
     var s = el('style')
     s.id = 'tk-mobile-style'
@@ -158,6 +168,8 @@
     document.head.appendChild(s)
     new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true })
     schedule()
+    fontCheck()
+    setInterval(fontCheck, 3000)
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start)
   else start()

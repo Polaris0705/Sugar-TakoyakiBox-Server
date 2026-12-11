@@ -6,7 +6,7 @@
  * - sync(동기화 재생): GM 이 재생·정지·되감기를 하면 모두에게 같은 장면이 나온다. 소리는 각자 음량.
  * 영상 위를 클릭해도 아래 토큰이 잡히도록 영상 자체는 클릭을 통과시키고, 아래 막대만 누를 수 있다.
  * 유튜브는 서버 주소의 ytv.html 안에서 재생한다(설치판 로컬 주소는 유튜브가 막는다 · 오류 153).
- * ⚠ 웹판(webdist/assets/videoToken-x23.js)과 설치판(out/renderer/assets/videoToken.js)은 같은 파일이다.
+ * ⚠ 웹판(webdist/assets/videoToken-x24.js)과 설치판(out/renderer/assets/videoToken.js)은 같은 파일이다.
  */
 ;(function () {
   'use strict'
