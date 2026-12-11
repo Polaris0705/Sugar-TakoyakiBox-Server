@@ -45,7 +45,16 @@
     '.tk-adj-crop s{position:absolute;border:1.5px dashed #fff;pointer-events:none}',
     '.tk-adj-f{display:flex;gap:8px;justify-content:flex-end;padding:12px 14px;border-top:1px solid var(--line,#2a2a32);flex-wrap:wrap}',
     '.tk-adj-f .sp{flex:1}',
-    '.tk-adj-msg{font-size:11px;color:var(--tx3,#9a9aa6);min-height:14px}'
+    '.tk-adj-msg{font-size:11px;color:var(--tx3,#9a9aa6);min-height:14px}',
+    // 보기 방식(스탠딩 / 왼쪽·오른쪽 액자 / 폰 두상) — 시트의 '대사창 이미지' 설정을 따라 미리보기도 같게
+    '.tk-adj-view{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:8px 14px 0;font-size:12px;color:var(--tx3,#9a9aa6)}',
+    '.tk-adj-view button{height:26px;padding:0 9px;border-radius:13px;border:1px solid var(--line2,#343645);background:transparent;color:var(--tx2,#c9c9d3);font:inherit;font-size:12px;cursor:pointer}',
+    '.tk-adj-view button.on{background:var(--sheet,var(--accent,#7b8cff));border-color:transparent;color:#fff;font-weight:700}',
+    '.tk-adj-view .now{margin-left:2px;font-size:10px;opacity:.8}',
+    '.tk-adj-stage img.tk-adj-fr{bottom:auto;transform-origin:50% 50%;box-sizing:border-box;border:2px solid rgba(255,255,255,.85);border-radius:10px;background:rgba(0,0,0,.35);box-shadow:0 6px 24px rgba(0,0,0,.45);filter:none}',
+    '.tk-adj-stage.fr{cursor:default}',
+    '.tk-adj-sec.off{opacity:.45;pointer-events:none}',
+    '.tk-adj-note{font-size:11px;color:var(--tx3,#9a9aa6);line-height:1.4}'
   ].join('\n')
 
   function el(tag, cls, text) {
@@ -192,6 +201,23 @@
     head.appendChild(x)
     box.appendChild(head)
 
+    // 보기 방식 — 기본은 이 캐릭터의 '대사창 이미지' 설정(폰에서는 폰 두상). 미리보기만 바꾸고 설정은 그대로.
+    var isMob = document.documentElement.hasAttribute('data-mobile')
+    var setMode = p.vnFrame === 'left' || p.vnFrame === 'right' ? p.vnFrame : 'stand'
+    var view = isMob ? 'head' : setMode
+    var viewBar = el('div', 'tk-adj-view')
+    viewBar.appendChild(el('span', null, '미리보기:'))
+    var viewBtns = {}
+    ;[['stand', '스탠딩'], ['left', '왼쪽 액자'], ['right', '오른쪽 액자'], ['head', '폰 (두상 액자)']].forEach(function (v) {
+      var b = el('button', null, v[1])
+      b.type = 'button'
+      if (v[0] === setMode) b.appendChild(el('span', 'now', '· 현재 설정'))
+      b.addEventListener('click', function () { view = v[0]; draw() })
+      viewBar.appendChild(b)
+      viewBtns[v[0]] = b
+    })
+    box.appendChild(viewBar)
+
     var body = el('div', 'tk-adj-b')
     var stage = el('div', 'tk-adj-stage')
     var img = el('img')
@@ -203,7 +229,8 @@
     vb.appendChild(el('b', null, ch.info && ch.info.name || '이름'))
     vb.appendChild(document.createTextNode('대사창 자리'))
     stage.appendChild(vb)
-    stage.appendChild(el('div', 'tk-adj-tip', '그림을 끌어서 위치 조정 · 실제 맵 화면과 같은 비율'))
+    var tip = el('div', 'tk-adj-tip', '그림을 끌어서 위치 조정 · 실제 맵 화면과 같은 비율')
+    stage.appendChild(tip)
     body.appendChild(stage)
 
     var side = el('div', 'tk-adj-side')
@@ -226,6 +253,8 @@
     rows.push(slider('가로', -50, 50, 0.5, function () { return a.x }, function (v) { a.x = v }, function (v) { return (v > 0 ? '+' : '') + v + '%' }))
     rows.push(slider('세로', -50, 50, 0.5, function () { return a.y }, function (v) { a.y = v }, function (v) { return (v > 0 ? '+' : '') + v + '%' }))
     rows.slice(0, 3).forEach(function (r) { s1.appendChild(r) })
+    var frNote = el('div', 'tk-adj-note', '')
+    side.appendChild(frNote)
     side.appendChild(s1)
 
     var s2 = el('div', 'tk-adj-sec')
@@ -271,15 +300,71 @@
     btn('저장', 'pri', function () { save(false) })
     box.appendChild(foot)
 
+    var FR_PROPS = ['left', 'top', 'width', 'height', 'max-height', 'object-fit', 'object-position']
+    function headSrc() {
+      var hs = (p.headshots || [])[idx] || p.headshot
+      return hs && hs !== raw ? resolve(hs) : ''
+    }
+    function drawFrame(W, H) {
+      // vnFrame 과 같은 규칙: 대사창 바로 위 왼쪽/오른쪽, 무대 높이 42%·너비 32% 안, 원래 크기보다 크게 안 늘림(미리보기 비율로 환산).
+      // 폰 두상: 그 표정의 두상(없으면 스탠딩 윗부분)을 정사각형으로, 무대 높이 26%·너비 34% 안.
+      var head = view === 'head'
+      var hsrc = head ? headSrc() : ''
+      var want = hsrc || src
+      if (img.getAttribute('src') !== want) { img.src = want; return }
+      var nw = img.naturalWidth, nh = img.naturalHeight
+      if (!nw || !nh) return
+      var useCrop = !hsrc && a.c.some(function (n) { return n > 0 })
+      var cw0 = useCrop ? nw * (1 - a.c[0] - a.c[2]) : nw
+      var ch0 = useCrop ? nh * (1 - a.c[1] - a.c[3]) : nh
+      var refH = (document.querySelector('.center-vn, .mapstage, .center-map') || {}).clientHeight || 800
+      var k = Math.min(1, H / refH)
+      var w, h
+      if (head) {
+        w = h = Math.max(1, Math.round(Math.min(H * 0.26, W * 0.34, Math.max(cw0, ch0) * 1.5 * k)))
+      } else {
+        var r = Math.min(Math.min(ch0 * k, H * 0.42) / ch0, Math.min(cw0 * k, W * 0.32) / cw0)
+        w = Math.max(1, Math.round(cw0 * r)); h = Math.max(1, Math.round(ch0 * r))
+      }
+      var gap = 8 * k
+      var bTop = vb.offsetTop, bL = vb.offsetLeft, bR = vb.offsetLeft + vb.offsetWidth
+      var right = view === 'right' || (head && setMode === 'right')
+      var st = img.style
+      st.left = Math.round(right ? bR - w : bL) + 'px'
+      st.top = Math.round(Math.max(0, bTop - gap - h)) + 'px'
+      st.width = w + 'px'
+      st.height = h + 'px'
+      st.maxHeight = 'none'
+      st.translate = ''
+      st.scale = ''
+      st.objectFit = head ? 'cover' : 'contain'
+      st.objectPosition = head ? (hsrc ? '50% 50%' : '50% 6%') : ''
+      if (OVB) { st.objectViewBox = useCrop ? cropCss(a.c) : ''; st.clipPath = '' }
+      else { st.clipPath = ''; st.objectViewBox = '' }
+    }
     function draw() {
       rows.forEach(function (r) { r.__sync() })
       var H = stage.clientHeight || 300, W = stage.clientWidth || 530
+      for (var vk in viewBtns) viewBtns[vk].classList.toggle('on', vk === view)
+      var fr = view !== 'stand'
+      stage.classList.toggle('fr', fr)
+      s1.classList.toggle('off', fr)
+      img.classList.toggle('tk-adj-fr', fr)
+      tip.textContent = fr ? (view === 'head' ? '폰에서 보이는 모습 · 그 표정의 두상(없으면 스탠딩 윗부분)이 액자로 떠요' : '액자로 보일 때는 자르기만 적용돼요') : '그림을 끌어서 위치 조정 · 실제 맵 화면과 같은 비율'
+      frNote.textContent = fr ? '액자로 보일 때는 크기·위치 대신 자르기만 적용돼요. 얼굴 쪽만 남기면 액자에 얼굴이 크게 들어가요.' : ''
+      frNote.style.display = fr ? '' : 'none'
+      if (fr) { drawFrame(W, H); drawCrop(); return }
+      if (img.getAttribute('src') !== src) img.src = src
+      for (var q = 0; q < FR_PROPS.length; q++) img.style.removeProperty(FR_PROPS[q])
       img.style.height = baseHeightPct(ch) + '%'
       img.style.maxHeight = '98%'
       if (OVB) { img.style.objectViewBox = a.c.some(function (n) { return n > 0 }) ? cropCss(a.c) : '' }
       else img.style.clipPath = a.c.some(function (n) { return n > 0 }) ? cropCss(a.c) : ''
       img.style.translate = Math.round(a.x * W / 100) + 'px ' + Math.round(-a.y * H / 100) + 'px'
       img.style.scale = String(a.s)
+      drawCrop()
+    }
+    function drawCrop() {
       // 자르기 미리보기 음영
       var cw = cimg.clientWidth || 100, chh = cimg.clientHeight || 150
       var L = a.c[0] * cw, T = a.c[1] * chh, R = a.c[2] * cw, B = a.c[3] * chh
@@ -296,6 +381,7 @@
     // 끌어서 위치
     var dragging = null
     stage.addEventListener('pointerdown', function (e) {
+      if (view !== 'stand') return
       dragging = { x: e.clientX, y: e.clientY, ax: a.x, ay: a.y }
       stage.classList.add('drag')
       stage.setPointerCapture(e.pointerId)
