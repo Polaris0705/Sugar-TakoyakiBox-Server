@@ -56,7 +56,11 @@
     '.mk-tools{align-items:center}',
     '.mk-savedpal-target{background:var(--bg3,#1b1b21)!important;color:var(--tx,#e8e8ee)!important;border:1px solid var(--line2,#3a3a44)!important}',
     '.mk-savedpal{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}',
-    '.mk-color{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}'
+    '.mk-color{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}',
+    // ── 모든 화면: 캐릭터 시트 긴 글·긴 주소가 칸 밖으로 넘치지 않게 줄바꿈 ──
+    '.sheet .mbody,.sheet .hs-id{overflow-wrap:anywhere}',
+    '.sheet .info>*,.sheet .mbody [class*=grid]>*{min-width:0}',
+    '.sheet .info .v,.sheet .info label{overflow-wrap:anywhere;min-width:0}'
   ].join('\n')
 
   function el(tag, cls, text) {
