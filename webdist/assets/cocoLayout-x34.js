@@ -269,7 +269,41 @@
   // ── 맵 위: 상태 · 확대/축소 · 안내 · 그리기 도구 ──
   function resolveUrl(u) {
     var ta = document.querySelector('textarea[data-chat-input]')
-    try { return (ta && ta.__tkExpr && ta.__tkExpr.resolve(u)) || u } catch (e) { return u }
+    var r = u
+    try { r = (ta && ta.__tkExpr && ta.__tkExpr.resolve(u)) || u } catch (e) {}
+    if (typeof r === 'string' && /^asset:[0-9a-f]{64}$/.test(r)) {
+      var base = ''
+      try { base = (window.__tkIdx && typeof window.__tkIdx.server === 'function' && window.__tkIdx.server()) || '' } catch (e) {}
+      r = (base || location.origin).replace(/\/$/, '') + '/asset/' + r.slice(6)
+    }
+    return r
+  }
+  // 상태 칸 두상 — 그 표정의 두상 → 대표 두상 → 시트에서 정한 얼굴 위치(스탠딩을 잘라서) → 이름 첫 글자
+  var aspectCache = {}
+  function avatarOf(c) {
+    var i = c.currentExpression || 0
+    var hs = (c.headshots || [])[i] || c.headshot
+    var st = (c.standings || [])[i]
+    if (hs && hs !== st) return { url: resolveUrl(hs) }
+    var a = (c.standingAdjust || [])[i]
+    var f = a && Array.isArray(a.f) && a.f.length === 3 ? a.f : null
+    if (st && f) return { url: resolveUrl(st), f: f }
+    return null
+  }
+  function paintAvatar(el0, av) {
+    var url = String(av.url)
+    el0.style.backgroundImage = 'url("' + url.replace(/"/g, '%22') + '")'
+    if (!av.f) return
+    var apply = function (ratio) { // ratio = 높이/너비
+      var D = el0.offsetWidth || 32
+      var W = D / av.f[2], H = W * ratio
+      el0.style.backgroundSize = W + 'px ' + H + 'px'
+      el0.style.backgroundPosition = -(av.f[0] * W - D / 2) + 'px ' + -(av.f[1] * H - D / 2) + 'px'
+    }
+    if (aspectCache[url]) { apply(aspectCache[url]); return }
+    var im = new Image()
+    im.onload = function () { if (im.naturalWidth) { aspectCache[url] = im.naturalHeight / im.naturalWidth; apply(aspectCache[url]) } }
+    im.src = url
   }
   function ensureMap() {
     var mw = document.querySelector('.mapwrap')
@@ -366,7 +400,7 @@
     })
     var collapsed = false
     try { collapsed = localStorage.getItem('tk-status-fold') === '1' } catch (e) {}
-    var sig = JSON.stringify([collapsed, rows.map(function (c) { return [c.charId, c.name, c.color, c.headshot, c.stats] })])
+    var sig = JSON.stringify([collapsed, rows.map(function (c) { var av = avatarOf(c); return [c.charId, c.name, c.color, av && av.url && String(av.url).slice(-64), av && av.f, c.stats] })])
     if (sig === lastStatus) return
     lastStatus = sig
     st.innerHTML = ''
@@ -382,7 +416,8 @@
       var r = el('div', 'tk-st')
       var a = el('span', 'tk-st-a')
       a.style.backgroundColor = c.color || '#555'
-      if (c.headshot) a.style.backgroundImage = 'url("' + String(resolveUrl(c.headshot)).replace(/"/g, '%22') + '")'
+      var av = avatarOf(c)
+      if (av) paintAvatar(a, av)
       else a.textContent = (c.name || '?').slice(0, 1)
       r.appendChild(a)
       var b = el('div', 'tk-st-b')
