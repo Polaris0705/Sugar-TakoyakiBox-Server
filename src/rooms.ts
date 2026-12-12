@@ -18,7 +18,7 @@ import {
 } from 'node:fs'
 import { mkdir, writeFile, rename, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import { capImage, capImageList, capId, clampCoord } from './limits'
+import { capImage, capImageList, capId, clampCoord, MAX_CHAT_CHARS } from './limits'
 import { collectAssetRefs as scanAssetRefs, dataUrlHash } from './assets'
 import type {
   TokenVideo,
@@ -4887,6 +4887,86 @@ export class RoomStore {
     this.removeArchive(roomId)
     void this.flush(room)
     return true
+  }
+
+  /**
+   * 잃어버린 대화 되살리기(소유자 전용) — 기기에 남아 있던 사본 같은 메시지 목록을 받아,
+   * 아는 칸만 골라 정규화한 뒤 시간순 자리에 끼워 넣는다. 이미 있는 id·비밀 메시지·형식이 틀린 것은 건너뛴다.
+   * 한 번에 5000건까지. 바로 디스크에 쓴다(되살린 말이 다시 날아가지 않게).
+   */
+  restoreMessages(roomId: string, accountId: string, raw: unknown): { added: number; skipped: number } | null {
+    const room = this.rooms.get(roomId)
+    if (!room || room.ownerId !== accountId || !Array.isArray(raw)) return null
+    const CHANNELS = new Set(['main', 'ooc', 'whisper', 'group'])
+    const KINDS = new Set(['speech', 'narration', 'dice', 'system', 'script', 'madness', 'choice', 'luck', 'stat', 'deck'])
+    const str = (v: unknown, max: number): string | undefined =>
+      typeof v === 'string' && v.length > 0 && v.length <= max ? v : undefined
+    const obj = (v: unknown, maxJson: number): Record<string, unknown> | undefined => {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
+      try {
+        const j = JSON.stringify(v)
+        return j.length <= maxJson ? (JSON.parse(j) as Record<string, unknown>) : undefined
+      } catch {
+        return undefined
+      }
+    }
+    const seen = new Set(room.messages.map((m) => m.id))
+    const now = Date.now()
+    const add: ChatMessage[] = []
+    let skipped = 0
+    for (const r of raw.slice(0, 5000)) {
+      const o = r && typeof r === 'object' ? (r as Record<string, unknown>) : null
+      const id = o ? str(o.id, 80) : undefined
+      const time = o && typeof o.time === 'number' && Number.isFinite(o.time) ? Math.round(o.time) : NaN
+      const channel = o && typeof o.channel === 'string' && CHANNELS.has(o.channel) ? (o.channel as ChatMessage['channel']) : undefined
+      const kind = o && typeof o.kind === 'string' && KINDS.has(o.kind) ? (o.kind as ChatMessage['kind']) : undefined
+      if (!o || !id || !/^[\w-]+$/.test(id) || !(time > 1.5e12 && time < now + 864e5) || !channel || !kind || o.secret === true || seen.has(id)) {
+        skipped++
+        continue
+      }
+      const m: ChatMessage = { id, time, channel, kind }
+      const author = str(o.author, 200)
+      if (author) m.author = author
+      const playerId = str(o.playerId, 80)
+      if (playerId) m.playerId = playerId
+      const charId = str(o.charId, 80)
+      if (charId) m.charId = charId
+      const color = str(o.color, 40)
+      if (color) m.color = color
+      const nameColor = str(o.nameColor, 40)
+      if (nameColor) m.nameColor = nameColor
+      const text = str(o.text, MAX_CHAT_CHARS)
+      if (text) m.text = text
+      const to = str(o.to, 80)
+      if (to) m.to = to
+      const groupId = str(o.groupId, 80)
+      if (groupId) m.groupId = groupId
+      if (o.edited === true) m.edited = true
+      if (o.npc === true) m.npc = true
+      if (o.gmVisible === true) m.gmVisible = true
+      const dice = obj(o.dice, 8000)
+      if (dice) m.dice = dice as unknown as ChatMessage['dice']
+      const stat = obj(o.stat, 2000)
+      if (stat) m.stat = stat as unknown as ChatMessage['stat']
+      if (!m.text && !m.dice && !m.stat) {
+        skipped++
+        continue
+      }
+      seen.add(id)
+      add.push(m)
+    }
+    if (add.length) {
+      add.sort((a, b) => a.time - b.time)
+      const merged = room.messages.concat(add)
+      // 안정 정렬 — 같은 시각이면 원래 순서 유지
+      const idx = new Map(merged.map((m, i) => [m, i]))
+      merged.sort((a, b) => a.time - b.time || (idx.get(a) ?? 0) - (idx.get(b) ?? 0))
+      room.messages = merged
+      this.evictOldest(room, MAX_HISTORY)
+      room.lastActivityAt = Date.now()
+      void this.flush(room)
+    }
+    return { added: add.length, skipped }
   }
 
   participants(room: Room): Participant[] {

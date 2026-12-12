@@ -3954,6 +3954,21 @@ export function createRelay(opts?: {
       ack?.({ ok: true, data: { id: req.roomId } })
     })
 
+    // ===== 잃어버린 대화 되살리기 — 방을 만든 사람만(기기에 남은 사본을 올려 시간순으로 끼워 넣기) =====
+    on('room:restoreChat', (req, ack) => {
+      const acct = socket.data.account
+      if (!acct || !req?.roomId) {
+        ack?.({ ok: false, error: '권한이 없습니다.' })
+        return
+      }
+      const res = store.restoreMessages(req.roomId, acct.id, req.messages)
+      if (!res) {
+        ack?.({ ok: false, error: '대화를 되살릴 수 없습니다(방을 만든 사람만).' })
+        return
+      }
+      ack?.({ ok: true, data: res })
+    })
+
     // ===== GM 지정·양도 — 방을 만든 사람만 =====
     // 방 안에서 벌어지는 일이므로 대상은 socket.data.roomId 의 참가자로 한정한다.
     // 성공하면 참가자 목록(role)과 GM 명단을 함께 방송한다 — 둘 중 하나만 보내면 화면이 어긋난다.

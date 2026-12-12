@@ -110,7 +110,10 @@
       S.add(m.id)
       var l = lineOf(m)
       if (!l) return
-      recs.push({ k: roomId + '|' + m.id, room: roomId, id: m.id, time: m.time || Date.now(), who: l.who, body: l.body, tag: l.tag })
+      // raw: 서버 대화를 되살릴 때 쓸 원본(두상 그림 등 큰 값은 뺀다)
+      var raw = {}
+      for (var key in m) if (key !== 'avatar' && key !== 'avatarRef' && key !== 'standing' && key !== 'standingHeight') raw[key] = m[key]
+      recs.push({ k: roomId + '|' + m.id, room: roomId, id: m.id, time: m.time || Date.now(), who: l.who, body: l.body, tag: l.tag, raw: raw })
     })
     db().then(function (d) {
       var tx = d.transaction(['m', 'rooms'], 'readwrite')
@@ -150,6 +153,35 @@
     return db().then(function (d) { return reqP(d.transaction('m').objectStore('m').index('room').getAll(roomId)) })
       .then(function (rs) { return rs.sort(function (a, b) { return a.time - b.time }) })
   }
+  // ── 잃어버린 서버 대화 되살리기(방을 만든 사람만) ──
+  function isOwner() {
+    try {
+      var I = window.__tkIdx, cs = I.conn.getState(), a = I.acct.getState().account
+      return !!(cs.roomId && a && cs.roomOwnerId && cs.roomOwnerId === a.id)
+    } catch (e) { return false }
+  }
+  function restore(msgs, after) {
+    var I = window.__tkIdx
+    var sock = I && I.sock && I.sock()
+    var roomId = I && I.conn.getState().roomId
+    if (!sock || !roomId) { alert('세션방에 들어가 있을 때만 되살릴 수 있어요.'); return }
+    msgs = (msgs || []).filter(function (m) { return m && m.id && m.time && !m.secret })
+    if (!msgs.length) { alert('되살릴 수 있는 대화가 없어요.'); return }
+    if (!confirm(msgs.length + '줄을 이 세션의 서버 대화에 시간순으로 채워 넣을까요?\n(이미 서버에 있는 줄은 건너뛰어요)')) return
+    sock.timeout(30000).emit('room:restoreChat', { roomId: roomId, messages: msgs }, function (err, res) {
+      if (err || !res || !res.ok) { alert('되살리지 못했어요: ' + ((res && res.error) || '서버 응답 없음')); return }
+      var d = res.data || {}
+      if (after) after()
+      if (confirm('서버 대화에 ' + (d.added || 0) + '줄을 되살렸어요' + (d.skipped ? ' (이미 있던 ' + d.skipped + '줄은 건너뜀)' : '') + '.\n다른 참가자는 새로고침하면 보여요.\n지금 이 화면을 새로고침할까요?')) location.reload()
+    })
+  }
+  function parseFile(text) {
+    var j = JSON.parse(text)
+    if (Array.isArray(j)) return j
+    if (j && Array.isArray(j.messages)) return j.messages
+    throw new Error('형식')
+  }
+
   window.__tkLocalLogOpen = function () {
     var bg = el('div', 'tk-me-bg')
     var box = el('div', 'tk-me')
@@ -172,6 +204,33 @@
       ob.type = 'button'
       ob.addEventListener('click', function () { app.localLogOpen() })
       body.appendChild(ob)
+    }
+    var owner = isOwner()
+    if (owner) {
+      var rb = el('div')
+      rb.style.cssText = 'border:1px dashed var(--line2,#343645);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:6px'
+      rb.appendChild(el('b', null, '잃어버린 서버 대화 되살리기 (방장)'))
+      rb.appendChild(el('div', 'tk-ss-note', '서버에서 사라진 대화를 이 기기 기록이나 받은 파일(.json)로 채워 넣어요. 지금 들어와 있는 세션에만 들어가고, 이미 있는 줄은 건너뛰어요.'))
+      var fi = el('input')
+      fi.type = 'file'
+      fi.accept = '.json,application/json'
+      fi.style.display = 'none'
+      fi.addEventListener('change', function () {
+        var f = fi.files && fi.files[0]
+        fi.value = ''
+        if (!f) return
+        f.text().then(function (t) {
+          var msgs
+          try { msgs = parseFile(t) } catch (e) { alert('대화 파일(.json) 형식이 아니에요.'); return }
+          restore(msgs)
+        })
+      })
+      var fb = el('button', 'btn sm', '📥 파일에서 되살리기 (.json)')
+      fb.type = 'button'
+      fb.addEventListener('click', function () { fi.click() })
+      rb.appendChild(fb)
+      rb.appendChild(fi)
+      body.appendChild(rb)
     }
     var list = el('div')
     list.style.cssText = 'display:flex;flex-direction:column;gap:8px'
@@ -210,6 +269,15 @@
             })
             top.appendChild(del)
             card.appendChild(top)
+            var curRoom = window.__tkIdx && window.__tkIdx.conn.getState().roomId
+            var raws = rs.filter(function (r) { return r.raw })
+            if (owner && room.room === curRoom && raws.length) {
+              var rsb = el('button', 'btn sm', '📥 이 기록으로 서버 대화 채우기 (' + raws.length + '줄)')
+              rsb.type = 'button'
+              rsb.title = '서버에서 사라진 줄만 시간순으로 채워 넣어요'
+              rsb.addEventListener('click', function () { restore(raws.map(function (r) { return r.raw })) })
+              card.appendChild(rsb)
+            }
             var row = el('div')
             row.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px'
             Object.keys(days).sort().reverse().forEach(function (day) {

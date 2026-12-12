@@ -1109,6 +1109,11 @@ export interface ClientToServerEvents {
   'room:leaveMembership': (req: { roomId: string }, ack: Ack<{ id: string }>) => void
   'room:duplicate': (req: { roomId: string }, ack: Ack<RoomSummary>) => void
   'room:clearChat': (req: { roomId: string }, ack: Ack<{ id: string }>) => void
+  /** 소유자 전용 — 잃어버린 대화(기기에 남은 사본 등)를 시간순 자리에 되살린다. 이미 있는 id 는 건너뛴다. */
+  'room:restoreChat': (
+    req: { roomId: string; messages: unknown[] },
+    ack: Ack<{ added: number; skipped: number }>
+  ) => void
   // 공동 GM 지정·해제 — 방을 만든 사람만. 대상은 이 방에 들어온 적 있는 계정(=playerId).
   'room:gm:set': (req: { playerId: string; gm: boolean }, ack: Ack<{ ok: true }>) => void
   // 방 양도 — 방을 만든 사람만. 넘긴 사람은 공동 GM 으로 남는다.
