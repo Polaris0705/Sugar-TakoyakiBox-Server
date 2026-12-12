@@ -1,1 +1,0 @@
-import{e as i,C as e}from"./ParticleBuffer-CMB7L347x31.js";import{AccessibilitySystem as t,accessibilityTarget as a,DOMPipe as m,EventSystem as r,FederatedContainer as s}from"./index-CrtSqM-7x31.js";import"./webworkerAll-THWVbp4Cx31.js";import"./index-DLwZOjxAx31.js";i.add(t);i.mixin(e,a);i.add(m);i.add(r);i.mixin(e,s);
