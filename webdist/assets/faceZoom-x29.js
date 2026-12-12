@@ -234,6 +234,52 @@
     }
   }
 
+  // ---------- 얼굴 위치를 캐릭터에 실어 모두와 공유 ----------
+  // 얼굴 위치 자체는 이 기기에 저장되지만, 액자·폰 두상에서 쓰려면 다른 참가자도 알아야 한다.
+  // 그래서 캐릭터의 표정별 조정값(standingAdjust)에 f:[가로 중심, 세로 중심, 한 변] 으로 함께 실어 동기화한다.
+  // cr 가 null 이면(‘전신으로 보기’) 지운다. 이 기기에 설정이 없다고 해서 지우지는 않는다(다른 기기에서 정한 값 보존).
+  var faceSyncing = {}
+  function sameF(a, b) {
+    return !!a && !!b && a.length === 3 && Math.abs(a[0] - b[0]) < 1e-3 && Math.abs(a[1] - b[1]) < 1e-3 && Math.abs(a[2] - b[2]) < 1e-3
+  }
+  function syncFace(charId, cr) {
+    var I = idx()
+    if (!I || faceSyncing[charId]) return
+    var c = (I.chars.getState().characters || {})[charId]
+    if (!c || !c.portrait) return
+    var st = c.portrait.standings || []
+    if (!st.length) return
+    var f = cr ? [+cr.cx.toFixed(4), +cr.cy.toFixed(4), +cr.s.toFixed(4)] : null
+    var arr = (c.portrait.standingAdjust || []).slice(0, st.length)
+    while (arr.length < st.length) arr.push(null)
+    var changed = false
+    for (var i = 0; i < st.length; i++) {
+      var a = arr[i] ? Object.assign({}, arr[i]) : null
+      if (f) {
+        if (a && sameF(a.f, f)) continue
+        a = a || {}
+        a.f = f.slice()
+        arr[i] = a
+        changed = true
+      } else if (a && a.f) {
+        delete a.f
+        arr[i] = Object.keys(a).length ? a : null
+        changed = true
+      }
+    }
+    if (!changed) return
+    faceSyncing[charId] = true
+    try {
+      var any = arr.some(function (q) { return !!q })
+      var next = Object.assign({}, c, { portrait: Object.assign({}, c.portrait, { standingAdjust: any ? arr : void 0 }) })
+      I.chars.getState().upsertCharacter(next)
+      var sock = I.sock && I.sock()
+      if (sock) sock.emit('char:save', (I.chars.getState().characters || {})[charId] || next)
+    } finally {
+      faceSyncing[charId] = false
+    }
+  }
+
   // ---------- 목록 위 버튼줄 ----------
   function bar(g, editable, hasImgs, id) {
     var b = g.previousElementSibling
@@ -268,7 +314,10 @@
           if (data.k[k] === cid) delete data.k[k]
         }
         save(data)
-        if (b.__charId) syncHeads(b.__charId, null)
+        if (b.__charId) {
+          syncHeads(b.__charId, null)
+          syncFace(b.__charId, null)
+        }
         schedule()
       })
       b.querySelector('.fz-head input').addEventListener('change', function (e) {
@@ -299,6 +348,7 @@
       var want = !!data.h[ch.id]
       if (box.checked !== want) box.checked = want
       if (want) syncHeads(ch.id, data.c[id]) // 표정 추가·위치 변경 시 자동으로 다시 만든다(바뀐 게 없으면 아무것도 안 함)
+      if (id && data.c[id]) syncFace(ch.id, data.c[id]) // 액자·폰 두상용 얼굴 위치 공유(같으면 아무것도 안 함)
     }
   }
 

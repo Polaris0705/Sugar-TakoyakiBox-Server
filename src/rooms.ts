@@ -1189,6 +1189,10 @@ export function coerceStandingAdjust(v: unknown, max = 48): (StandingAdjust | nu
     if (x) a.x = x
     if (y) a.y = y
     if (s !== undefined && s !== 1) a.s = s
+    if (Array.isArray(o.f) && o.f.length === 3) {
+      const fx = num(o.f[0], 0, 1), fy = num(o.f[1], 0, 1), fs = num(o.f[2], 0.03, 1)
+      if (fx !== undefined && fy !== undefined && fs !== undefined) a.f = [fx, fy, fs]
+    }
     if (Object.keys(a).length) { out.push(a); any = true } else out.push(null)
   }
   return any ? out : undefined

@@ -76,9 +76,12 @@
   }
   function keyOf(u) { return !u ? '' : u.length > 400 ? u.length + ':' + u.slice(0, 200) + u.slice(-120) : u }
   function isDefault(a) { return !a || ((!a.c || !a.c.some(function (n) { return n > 0 })) && !a.x && !a.y && (a.s == null || a.s === 1)) }
+  // f(얼굴 위치)는 캐릭터 단위 값이라 '조정됨' 표시·초기화와 상관없이 그대로 둔다.
+  function hasF(a) { return !!(a && Array.isArray(a.f) && a.f.length === 3) }
   function clean(a) {
-    if (isDefault(a)) return null
+    if (isDefault(a)) return hasF(a) ? { f: a.f.slice() } : null
     var o = {}
+    if (hasF(a)) o.f = a.f.slice()
     if (a.c && a.c.some(function (n) { return n > 0 })) o.c = a.c.map(function (n) { return Math.round(n * 1000) / 1000 })
     if (a.x) o.x = Math.round(a.x * 10) / 10
     if (a.y) o.y = Math.round(a.y * 10) / 10
@@ -104,8 +107,11 @@
       for (var i = 0; i < st.length; i++) if (adj[i] && typeof st[i] === 'string') lookup[keyOf(resolve(st[i]))] = adj[i]
     })
   }
+  // 다른 스크립트(vnFrame)용 — 무대 그림 주소로 그 표정의 조정값(f 포함) 찾기.
+  window.__tkAdjFor = function (u) { try { rebuild(); return lookup[keyOf(u)] || null } catch (e) { return null } }
   function cropCss(c) { return 'inset(' + (c[1] * 100) + '% ' + (c[2] * 100) + '% ' + (c[3] * 100) + '% ' + (c[0] * 100) + '%)' }
   function applyTo(img, a, stageW, stageH, frameOnly) {
+    if (img.__vnfFace) { img.__tkAdjSig = ''; return } // 얼굴 액자는 vnFrame 이 직접 자른다
     var sig = JSON.stringify(a || null) + '|' + Math.round(stageW) + 'x' + Math.round(stageH) + (frameOnly ? 'f' : '')
     if (img.__tkAdjSig === sig) return
     img.__tkAdjSig = sig
@@ -124,7 +130,10 @@
     rebuild()
     for (var i = 0; i < imgs.length; i++) {
       var img = imgs[i]
-      var a = lookup[keyOf(img.currentSrc || img.src)] || null
+      var a = null
+      var da = img.getAttribute('data-vnfa') // Room 이 달아 준 값 우선(폰처럼 화면용 주소가 달라도 정확)
+      if (da) { try { a = JSON.parse(da) } catch (e) {} }
+      if (!a) a = lookup[keyOf(img.currentSrc || img.src)] || null
       var stage = img.closest('.vn-overlay-standings') || img.closest('.center-vn')
       applyTo(img, a, stage ? stage.offsetWidth : 1000, stage ? stage.offsetHeight : 600, img.classList.contains('vnf-frame'))
     }
@@ -184,7 +193,7 @@
     if (!raw) return
     var src = resolve(raw)
     var cur = (p.standingAdjust || [])[idx] || {}
-    var a = { c: (cur.c || [0, 0, 0, 0]).slice(), x: cur.x || 0, y: cur.y || 0, s: cur.s || 1 }
+    var a = { c: (cur.c || [0, 0, 0, 0]).slice(), x: cur.x || 0, y: cur.y || 0, s: cur.s || 1, f: hasF(cur) ? cur.f.slice() : void 0 }
 
     var bg = el('div', 'tk-adj-bg')
     var box = el('div', 'tk-adj')
@@ -293,7 +302,7 @@
 
     var foot = el('div', 'tk-adj-f')
     function btn(label, cls, fn) { var b = el('button', 'btn sm' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.addEventListener('click', fn); foot.appendChild(b); return b }
-    btn('이 표정 초기화', '', function () { a = { c: [0, 0, 0, 0], x: 0, y: 0, s: 1 }; draw() })
+    btn('이 표정 초기화', '', function () { a = { c: [0, 0, 0, 0], x: 0, y: 0, s: 1, f: a.f }; draw() })
     btn('모든 표정에 똑같이 적용', '', function () { save(true) }).title = '자르기·위치·크기를 이 캐릭터의 모든 표정에 복사해 저장'
     foot.appendChild(el('span', 'sp'))
     btn('취소', '', close)
@@ -305,6 +314,12 @@
       var hs = (p.headshots || [])[idx] || p.headshot
       return hs && hs !== raw ? resolve(hs) : ''
     }
+    function faceRect(f, nw, nh) {
+      var side = f[2] * nw
+      var l = Math.max(0, f[0] * nw - side / 2), t = Math.max(0, f[1] * nh - side / 2)
+      var r = Math.max(0, nw - (l + side)), b = Math.max(0, nh - (t + side))
+      return { px: side, inset: 'inset(' + (t / nh * 100) + '% ' + (r / nw * 100) + '% ' + (b / nh * 100) + '% ' + (l / nw * 100) + '%)' }
+    }
     function drawFrame(W, H) {
       // vnFrame 과 같은 규칙: 대사창 바로 위 왼쪽/오른쪽, 무대 높이 42%·너비 32% 안, 원래 크기보다 크게 안 늘림(미리보기 비율로 환산).
       // 폰 두상: 그 표정의 두상(없으면 스탠딩 윗부분)을 정사각형으로, 무대 높이 26%·너비 34% 안.
@@ -314,6 +329,23 @@
       if (img.getAttribute('src') !== want) { img.src = want; return }
       var nw = img.naturalWidth, nh = img.naturalHeight
       if (!nw || !nh) return
+      var face = !hsrc && hasF(a) && OVB
+      if (face) {
+        // 얼굴 위치를 정해 두었으면 액자·폰 두상 모두 그 부분을 정사각형으로(실제 무대와 같은 규칙)
+        var fr = faceRect(a.f, nw, nh)
+        var refH0 = (document.querySelector('.center-vn, .mapstage, .center-map') || {}).clientHeight || 800
+        var k0 = Math.min(1, H / refH0)
+        var side0 = Math.max(1, Math.round(Math.min(H * 0.26, W * 0.34, fr.px * 1.5 * k0)))
+        var right0 = view === 'right' || (head && setMode === 'right')
+        var s0 = img.style
+        s0.left = Math.round(right0 ? vb.offsetLeft + vb.offsetWidth - side0 : vb.offsetLeft) + 'px'
+        s0.top = Math.round(Math.max(0, vb.offsetTop - 8 * k0 - side0)) + 'px'
+        s0.width = s0.height = side0 + 'px'
+        s0.maxHeight = 'none'; s0.translate = ''; s0.scale = ''
+        s0.objectFit = 'fill'; s0.objectPosition = ''
+        s0.objectViewBox = fr.inset; s0.clipPath = ''
+        return
+      }
       var useCrop = !hsrc && a.c.some(function (n) { return n > 0 })
       var cw0 = useCrop ? nw * (1 - a.c[0] - a.c[2]) : nw
       var ch0 = useCrop ? nh * (1 - a.c[1] - a.c[3]) : nh
@@ -350,8 +382,9 @@
       stage.classList.toggle('fr', fr)
       s1.classList.toggle('off', fr)
       img.classList.toggle('tk-adj-fr', fr)
-      tip.textContent = fr ? (view === 'head' ? '폰에서 보이는 모습 · 그 표정의 두상(없으면 스탠딩 윗부분)이 액자로 떠요' : '액자로 보일 때는 자르기만 적용돼요') : '그림을 끌어서 위치 조정 · 실제 맵 화면과 같은 비율'
-      frNote.textContent = fr ? '액자로 보일 때는 크기·위치 대신 자르기만 적용돼요. 얼굴 쪽만 남기면 액자에 얼굴이 크게 들어가요.' : ''
+      var hasFace = hasF(a)
+      tip.textContent = fr ? (view === 'head' ? '폰에서 보이는 모습 · 그 표정의 두상' + (hasFace ? '(없으면 얼굴 위치)' : '(없으면 스탠딩 윗부분)') + '이 액자로 떠요' : hasFace ? '얼굴 위치를 정해 둬서 얼굴 부분이 액자로 떠요' : '액자로 보일 때는 자르기만 적용돼요') : '그림을 끌어서 위치 조정 · 실제 맵 화면과 같은 비율'
+      frNote.textContent = fr ? (hasFace ? '액자에는 시트에서 정한 얼굴 위치가 들어가요(바꾸려면 목록 위 ‘얼굴 위치 바꾸기’). 크기·위치·자르기는 스탠딩으로 보일 때 쓰여요.' : '액자로 보일 때는 크기·위치 대신 자르기만 적용돼요. 얼굴 쪽만 남기거나, 목록 위 ‘얼굴 위치 지정’을 하면 액자에 얼굴이 들어가요.') : ''
       frNote.style.display = fr ? '' : 'none'
       if (fr) { drawFrame(W, H); drawCrop(); return }
       if (img.getAttribute('src') !== src) img.src = src
@@ -478,7 +511,7 @@
     s.id = 'tk-adj-style'
     s.textContent = css
     document.head.appendChild(s)
-    new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'class'] })
+    new MutationObserver(schedule).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'class', 'data-vnfa'] })
     window.addEventListener('resize', function () { var im = document.querySelectorAll('.center-vn img.standing-img'); for (var i = 0; i < im.length; i++) im[i].__tkAdjSig = ''; schedule() })
     setInterval(schedule, 1500)
     schedule()

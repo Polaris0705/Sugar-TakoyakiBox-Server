@@ -165,6 +165,8 @@ export interface StandingAdjust {
   x?: number
   y?: number
   s?: number
+  /** 얼굴 위치(가로 중심, 세로 중심, 한 변 — 그림 너비 대비 비율). 액자·폰 두상에서 이 부분을 정사각형으로 보여 준다. */
+  f?: [number, number, number]
 }
 
 export interface SharedCharacter {

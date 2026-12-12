@@ -7,7 +7,7 @@
  * - 화면이 작으면 무대 높이 42%·너비 32% 안으로 줄인다.
  * - 대사창을 끌어 옮기거나 크기를 바꾸면 액자도 따라간다.
  * 어떤 자리에 띄울지는 Room 번들이 img 에 data-vnf 로 달아 준다(캐릭터별 동기화 값).
- * ⚠ 웹판(webdist/assets/vnFrame-x26.js)과 설치판(out/renderer/assets/vnFrame.js)은 같은 파일이다.
+ * ⚠ 웹판(webdist/assets/vnFrame-x29.js)과 설치판(out/renderer/assets/vnFrame.js)은 같은 파일이다.
  */
 ;(function () {
   'use strict'
@@ -17,7 +17,25 @@
   var GAP = 8
   var PROPS = ['position', 'left', 'right', 'top', 'bottom', 'transform', 'height', 'width', 'max-height', 'max-width', 'translate', 'scale', 'object-fit', 'object-position', 'display']
 
+  var OVB = !!(window.CSS && CSS.supports && CSS.supports('object-view-box', 'inset(0% 0% 0% 0%)'))
+  // 얼굴 위치(시트 '얼굴 위치 지정' — 캐릭터와 함께 공유되는 f:[가로 중심, 세로 중심, 한 변]) 찾기
+  function faceOf(img) {
+    if (!OVB) return null
+    var a = null
+    var da = img.getAttribute('data-vnfa') // Room 이 달아 준 그 표정의 조정값(가장 정확)
+    if (da) { try { a = JSON.parse(da) } catch (e) {} }
+    if (!a && typeof window.__tkAdjFor === 'function') a = window.__tkAdjFor(img.currentSrc || img.src)
+    var f = a && a.f
+    return Array.isArray(f) && f.length === 3 ? f : null
+  }
+  function clearFace(img) {
+    if (!img.__vnfFace) return
+    img.__vnfFace = null
+    img.style.objectViewBox = ''
+    img.__tkAdjSig = '' // standingAdjust 가 자르기를 다시 걸게
+  }
   function reset(img) {
+    clearFace(img)
     if (!img.__vnfOn) return
     for (var i = 0; i < PROPS.length; i++) img.style.removeProperty(PROPS[i])
     img.classList.remove('vnf-frame')
@@ -53,7 +71,7 @@
     })
   }
 
-  function place(img, mode, head) {
+  function place(img, mode, head, face) {
     var nw = img.naturalWidth
     var nh = img.naturalHeight
     if (!nw || !nh) {
@@ -81,7 +99,16 @@
     var r = Math.min(maxH / nh, maxW / nw, 1)
     var w = Math.max(1, Math.round(nw * r))
     var h = Math.max(1, Math.round(nh * r))
-    if (head) {
+    var fside = 0, finset = ''
+    if (face) {
+      // 얼굴 위치 액자 — 그 부분을 정사각형으로. 크기 규칙은 두상과 같다.
+      fside = face[2] * nw
+      var fl = Math.max(0, face[0] * nw - fside / 2), ft = Math.max(0, face[1] * nh - fside / 2)
+      var fr = Math.max(0, nw - (fl + fside)), fb = Math.max(0, nh - (ft + fside))
+      finset = 'inset(' + (ft / nh * 100) + '% ' + (fr / nw * 100) + '% ' + (fb / nh * 100) + '% ' + (fl / nw * 100) + '%)'
+      var fsq = Math.min((sr.height * 0.26) / scale, (sr.width * 0.34) / scale, fside * 1.5)
+      w = h = Math.max(1, Math.round(fsq))
+    } else if (head) {
       // 정사각 두상 — 무대 높이 26%·너비 34% 안, 원본의 1.5배 이상으로는 키우지 않는다.
       var sq = Math.min((sr.height * 0.26) / scale, (sr.width * 0.34) / scale, Math.max(nw, nh) * 1.5)
       w = h = Math.max(1, Math.round(sq))
@@ -96,7 +123,7 @@
       var leftX = br ? br.left : sr.left + 16
       x = (leftX - pr.left) / scale
     }
-    var sig = [mode, Math.round(x), Math.round(y), w, h, head ? 'h' + (img.__vnfSwap ? 1 : 0) : ''].join(',')
+    var sig = [mode, Math.round(x), Math.round(y), w, h, head ? 'h' + (img.__vnfSwap ? 1 : 0) : '', finset].join(',')
     if (img.__vnfOn && img.__vnfSig === sig) return
     var st = img.style
     st.setProperty('position', 'absolute', 'important')
@@ -111,10 +138,17 @@
     st.setProperty('height', h + 'px', 'important')
     st.setProperty('max-width', 'none', 'important')
     st.setProperty('max-height', 'none', 'important')
-    if (head) {
+    if (face) {
+      st.setProperty('object-fit', 'fill', 'important')
+      st.removeProperty('object-position')
+      st.objectViewBox = finset
+      img.__vnfFace = finset
+    } else if (head) {
+      if (img.__vnfFace) clearFace(img)
       st.setProperty('object-fit', 'cover', 'important')
       st.setProperty('object-position', img.__vnfSwap ? '50% 50%' : '50% 6%', 'important')
     } else {
+      if (img.__vnfFace) clearFace(img)
       st.removeProperty('object-fit')
       st.removeProperty('object-position')
     }
@@ -142,12 +176,14 @@
             if (idle) { img.style.setProperty('display', 'none', 'important'); img.__vnfOn = true; continue }
             img.style.removeProperty('display')
             if (img.__vnfSwap && img.src !== img.__vnfSwap) img.__vnfSwap = null // React 가 새 그림으로 바꿈
+            var mface = null
             if (!img.__vnfSwap) {
               var hs = heads[img.currentSrc || img.src]
               if (hs) { img.__vnfSwap = hs; img.src = hs }
+              else mface = faceOf(img) // 두상이 없으면 얼굴 위치, 그것도 없으면 스탠딩 윗부분
             }
-            place(img, mode === 'right' ? 'right' : 'left', true)
-          } else if (mode === 'left' || mode === 'right') place(img, mode)
+            place(img, mode === 'right' ? 'right' : 'left', true, mface)
+          } else if (mode === 'left' || mode === 'right') place(img, mode, false, faceOf(img))
           else reset(img)
         } catch (e) {}
       }
@@ -168,7 +204,7 @@
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['style', 'src', 'data-vnf', 'class']
+      attributeFilter: ['style', 'src', 'data-vnf', 'data-vnfa', 'class']
     })
     window.addEventListener('resize', schedule)
     schedule()
