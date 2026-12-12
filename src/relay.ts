@@ -764,10 +764,10 @@ export function createRelay(opts?: {
     // 실행한다. eval 을 여는 것(unsafe-eval)과 다르다 — 이미 우리 코드가 돌고 있어야만 만들 수 있는
     // 주소라, 밖에서 밀어 넣은 글이 코드가 되는 길은 열리지 않는다.
     "script-src 'self' blob: https://www.youtube.com",
-    "style-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     'img-src * data: blob:',
     'media-src * data: blob:',
-    "font-src 'self' data: blob:", // 확장팩이 제 글꼴을 함께 담아 오는 경우
+    "font-src 'self' data: blob: https://fonts.gstatic.com", // 확장팩이 제 글꼴을 함께 담아 오는 경우
     'connect-src * data: blob:',
     "worker-src 'self' blob:",
     "frame-src 'self' https://www.youtube.com https://www.youtube-nocookie.com",
@@ -5128,6 +5128,28 @@ export function createRelay(opts?: {
       if (!roomId || !req) return
       const res = store.setVnOverlay(roomId, req.enabled === true)
       if (res.ok) io.to(roomId).emit('room:vnoverlay', { enabled: res.enabled })
+    })
+
+    // 방 글꼴(GM 전용 저장 · 누구나 받기) — 전원 동기화. 파일 글꼴은 미리 /asset 으로 올린 참조만 받는다.
+    on('room:fonts:set', (req, ack) => {
+      const roomId = gmRoomId()
+      if (!roomId) {
+        ack?.({ ok: false, error: 'GM 만 글꼴을 바꿀 수 있습니다.' })
+        return
+      }
+      const res = store.setFonts(roomId, req)
+      if (!res) {
+        ack?.({ ok: false, error: '글꼴을 저장하지 못했습니다.' })
+        return
+      }
+      io.to(roomId).emit('room:fonts', res)
+      ack?.({ ok: true, data: res })
+    })
+    on('room:fonts:get', (ack) => {
+      const roomId = socket.data.roomId
+      const res = roomId ? store.getFonts(roomId) : null
+      if (typeof ack !== 'function') return
+      ack(res ? { ok: true, data: res } : { ok: false, error: '세션방에 들어가 있지 않습니다.' })
     })
 
     // 참가자 오브젝트 추가 허용(GM 전용) — 전원 동기화. 켜면 참가자도 token:place:pl 로 배치할 수 있다.

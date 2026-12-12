@@ -548,6 +548,8 @@ export interface MapText {
   color: string
   size: number
   bold?: boolean
+  /** 글꼴 이름(방에 등록된 글꼴). 없으면 방의 맵 글자 기본 글꼴. */
+  font?: string
 }
 
 /** map:text 요청 — 신규(ID 없음=서버 생성) 또는 편집. playerId 는 서버 스탬프(편집은 작성자/GM 만). */
@@ -560,6 +562,26 @@ export interface MapTextUpsertReq {
   color?: string
   size?: number
   bold?: boolean
+  /** 글꼴 이름 — 빈 문자열이면 지운다(방 기본값을 따름). */
+  font?: string
+}
+
+/** 방에 등록한 글꼴 — 올린 파일(ref: asset:해시) 또는 구글 폰트 이름(google). name 이 곧 CSS 글꼴 이름. */
+export interface RoomFont {
+  id: string
+  name: string
+  ref?: string
+  google?: string
+}
+/** GM 이 정한 방 기본 글꼴(글꼴 이름). 없으면 앱 기본 글꼴. */
+export interface RoomFontDefaults {
+  dialog?: string
+  map?: string
+  handout?: string
+}
+export interface RoomFontsState {
+  fonts: RoomFont[]
+  defaults: RoomFontDefaults
 }
 
 /** 비주얼 노벨 무대 레이어 — vnBackground(맨 뒤) 위에 층층이 쌓는 이미지. z 작을수록 뒤. */
@@ -819,6 +841,9 @@ export interface RoomState {
   luckEnabled?: boolean
   /** 일반 맵 VN 오버레이(대사창+발화자 스탠딩) 표시 — GM 토글·전원 동기화. 미설정/false=꺼짐, true=켜짐. */
   vnOverlay?: boolean
+  /** 방 글꼴(GM 등록)과 기본값. */
+  fonts?: RoomFont[]
+  fontDefaults?: RoomFontDefaults
   /** 참가자 오브젝트 추가 허용 — GM 토글·전원 동기화. 켜면 참가자도 이미지 토큰·스티커를 올릴 수 있다.
    *  스냅샷은 항상 불리언으로 싣는다 — 필드 유무로 클라가 이 기능이 없는 구서버를 가려낸다. */
   plObjects?: boolean
@@ -1198,6 +1223,9 @@ export interface ClientToServerEvents {
   'room:lock': (req: { locked: boolean }) => void
   // GM 전용: 일반 맵 VN 오버레이 표시 토글. 전원 동기화.
   'room:vnoverlay': (req: { enabled: boolean }) => void
+  // GM 전용: 방 글꼴 목록·기본값 저장(전원 동기화) / 지금 값 받기(누구나).
+  'room:fonts:set': (req: RoomFontsState, ack: Ack<RoomFontsState>) => void
+  'room:fonts:get': (ack: Ack<RoomFontsState>) => void
   // GM 전용: 참가자 오브젝트 추가 허용 토글. 전원 동기화.
   'room:plobjects': (req: { enabled: boolean }) => void
   // GM 전용: GM 귓속말 열람 토글. 켠 뒤에 오가는 귓속말만 GM 에게 열린다(지난 말은 소급 열람 없음).
@@ -1442,6 +1470,8 @@ export interface ServerToClientEvents {
   'room:lock': (req: { locked: boolean }) => void
   // VN 오버레이 표시 브로드캐스트 — GM 토글 시 전원 동기화.
   'room:vnoverlay': (req: { enabled: boolean }) => void
+  // 방 글꼴 브로드캐스트 — GM 이 바꾸면 전원 동기화.
+  'room:fonts': (state: RoomFontsState) => void
   // 참가자 오브젝트 추가 허용 브로드캐스트 — GM 토글 시 전원 동기화.
   'room:plobjects': (req: { enabled: boolean }) => void
   // GM 전용: GM 귓속말 열람 토글. 켠 뒤에 오가는 귓속말만 GM 에게 열린다(지난 말은 소급 열람 없음).

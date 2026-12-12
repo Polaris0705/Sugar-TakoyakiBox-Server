@@ -53,7 +53,10 @@ import type {
   TokenPlacePlReq,
   TokenUpsertReq,
   TokenZOp,
-  VnLayer
+  VnLayer,
+  RoomFont,
+  RoomFontDefaults,
+  RoomFontsState
 } from './protocol'
 import { GLOBAL_MAP_ID, MAX_TOKEN_CELLS } from './protocol'
 import type { SuccessLevel } from './dice/types'
@@ -190,6 +193,8 @@ export interface Room {
   locked?: boolean
   luckEnabled?: boolean // 행운 깎기(CoC7 하우스룰) 사용 여부 — GM 토글·전원 동기화·영속. 미설정=사용(기본).
   vnOverlay?: boolean // 일반 맵 위 VN 오버레이(대사창+발화자 스탠딩) 표시 — GM 토글·전원 동기화·영속. 미설정=꺼짐.
+  fonts?: RoomFont[] // 방 글꼴(GM 등록) — 파일은 asset 참조라 자산 정리에서 보존된다.
+  fontDefaults?: RoomFontDefaults // 대사창·맵 글자·자료 창 기본 글꼴
   plObjects?: boolean // 참가자 오브젝트 추가 허용(이미지 토큰·스티커) — GM 토글·전원 동기화·영속. 미설정=꺼짐.
   /**
    * GM 의 귓속말 열람. 켜 두면 그 뒤로 오가는 1:1 귓속말이 GM 에게도 전달된다 — GM 토글·전원 동기화·영속.
@@ -413,8 +418,43 @@ function coerceMapText(t: unknown): MapText | null {
     text,
     color: typeof o.color === 'string' && o.color ? o.color.slice(0, 32) : '#ffffff',
     size: typeof o.size === 'number' && Number.isFinite(o.size) ? Math.max(8, Math.min(200, o.size)) : 28,
-    bold: o.bold === true ? true : undefined
+    bold: o.bold === true ? true : undefined,
+    font: coerceFontName(o.font)
   }
+}
+/** 글꼴 이름 — CSS 에 그대로 들어가므로 따옴표·꺾쇠·세미콜론 등은 막는다. 1~40자. */
+function coerceFontName(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined
+  const s = v.trim()
+  return s && s.length <= 40 && !/["'<>;\\{}()]/.test(s) ? s : undefined
+}
+/** 방 글꼴 목록 정규화 — 최대 24개, 이름 중복 제거. 파일은 asset 참조만, 구글은 영문·숫자·공백 이름만. */
+function coerceRoomFonts(v: unknown): RoomFont[] {
+  const out: RoomFont[] = []
+  const names = new Set<string>()
+  for (const r of Array.isArray(v) ? v.slice(0, 24) : []) {
+    const o = r && typeof r === 'object' ? (r as Record<string, unknown>) : null
+    const name = o ? coerceFontName(o.name) : undefined
+    if (!o || !name || names.has(name)) continue
+    const id = typeof o.id === 'string' && /^[\w-]{1,40}$/.test(o.id) ? o.id : randomUUID()
+    const ref = typeof o.ref === 'string' && /^asset:[0-9a-f]{64}$/.test(o.ref) ? o.ref : undefined
+    const google = typeof o.google === 'string' && /^[A-Za-z0-9 ]{1,60}$/.test(o.google.trim()) ? o.google.trim() : undefined
+    if (!ref && !google) continue
+    names.add(name)
+    out.push(ref ? { id, name, ref } : { id, name, google })
+  }
+  return out
+}
+function coerceFontDefaults(v: unknown, fonts: RoomFont[]): RoomFontDefaults {
+  const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
+  const ok = new Set(fonts.map((f) => f.name))
+  const pick = (x: unknown): string | undefined => (typeof x === 'string' && ok.has(x) ? x : undefined)
+  const d: RoomFontDefaults = {}
+  const dialog = pick(o.dialog), map = pick(o.map), handout = pick(o.handout)
+  if (dialog) d.dialog = dialog
+  if (map) d.map = map
+  if (handout) d.handout = handout
+  return d
 }
 /** 토큰 공개범위 정규화 — 4종 외/부재는 undefined(=all). */
 function coerceVisibility(v: unknown): 'all' | 'owner' | 'private' | 'others' | undefined {
@@ -1346,6 +1386,8 @@ function roomToFile(room: Room): Record<string, unknown> {
     vnOverlay: room.vnOverlay, // 일반 맵 VN 오버레이 표시 여부
     plObjects: room.plObjects, // 참가자 오브젝트 추가 허용 여부
     gmSeeWhispers: room.gmSeeWhispers, // GM 귓속말 열람 여부
+    fonts: room.fonts, // 방 글꼴
+    fontDefaults: room.fontDefaults, // 방 기본 글꼴
     bgm: room.bgm,
     channels: [...room.channels.values()],
     // 캐릭터 보관대 — 맵 토큰이 charId 로 참조하므로 재시작 뒤에도 있어야 토큰이 이름·수치를 되찾는다.
@@ -1455,6 +1497,8 @@ function roomFromFile(data: unknown): Room | null {
     locked: o.locked === true ? true : undefined, // 입실 잠금(공사중)
     luckEnabled: typeof o.luckEnabled === 'boolean' ? o.luckEnabled : undefined, // 행운 깎기 사용 여부(미설정=기본 사용)
     vnOverlay: typeof o.vnOverlay === 'boolean' ? o.vnOverlay : undefined, // VN 오버레이 표시 여부(미설정=꺼짐)
+    fonts: (() => { const f = coerceRoomFonts(o.fonts); return f.length ? f : undefined })(), // 방 글꼴
+    fontDefaults: (() => { const f = coerceRoomFonts(o.fonts); const d = coerceFontDefaults(o.fontDefaults, f); return Object.keys(d).length ? d : undefined })(),
     plObjects: typeof o.plObjects === 'boolean' ? o.plObjects : undefined, // 참가자 오브젝트 추가 허용(미설정=꺼짐)
     gmSeeWhispers: o.gmSeeWhispers === true ? true : undefined, // GM 귓속말 열람 여부(미설정=꺼짐)
     bgm: coerceLoadedBgmList(o.bgm),
@@ -2912,6 +2956,24 @@ export class RoomStore {
   }
 
   /** 일반 맵 VN 오버레이 표시 여부 설정(GM 전용 — 권한 검증은 호출 측 relay). {ok,enabled} 반환. */
+  /** 방 글꼴 목록·기본값(GM 전용 — 권한 검증은 호출 측). 정규화한 결과를 돌려준다. */
+  getFonts(roomId: string): RoomFontsState | null {
+    const room = this.rooms.get(roomId)
+    if (!room) return null
+    return { fonts: room.fonts ?? [], defaults: room.fontDefaults ?? {} }
+  }
+  setFonts(roomId: string, req: unknown): RoomFontsState | null {
+    const room = this.rooms.get(roomId)
+    if (!room || !req || typeof req !== 'object') return null
+    const o = req as Record<string, unknown>
+    const fonts = coerceRoomFonts(o.fonts)
+    const defaults = coerceFontDefaults(o.defaults, fonts)
+    room.fonts = fonts.length ? fonts : undefined
+    room.fontDefaults = Object.keys(defaults).length ? defaults : undefined
+    room.lastActivityAt = Date.now()
+    return { fonts, defaults }
+  }
+
   setVnOverlay(roomId: string, enabled: boolean): { ok: boolean; enabled: boolean } {
     const room = this.rooms.get(roomId)
     if (!room) return { ok: false, enabled: false }
@@ -4642,7 +4704,8 @@ export class RoomStore {
         typeof req.size === 'number' && Number.isFinite(req.size)
           ? Math.max(8, Math.min(200, req.size))
           : (existing?.size ?? 28),
-      bold: req.bold === true ? true : req.bold === false ? undefined : existing?.bold
+      bold: req.bold === true ? true : req.bold === false ? undefined : existing?.bold,
+      font: req.font === '' ? undefined : (coerceFontName(req.font) ?? existing?.font)
     }
     m.texts.set(label.id, label)
     room.lastActivityAt = Date.now()
@@ -4856,6 +4919,8 @@ export class RoomStore {
       // 잠금은 복제본에 옮기지 않는다 — 복사한 방은 새로 준비하는 방이라 문을 열어 둔 채 시작한다.
       luckEnabled: src.luckEnabled, // 행운 깎기 사용 여부 복제
       vnOverlay: src.vnOverlay, // VN 오버레이 표시 여부 복제
+      fonts: src.fonts?.map((f) => ({ ...f })), // 방 글꼴 복제
+      fontDefaults: src.fontDefaults ? { ...src.fontDefaults } : undefined,
       plObjects: src.plObjects, // 참가자 오브젝트 추가 허용 여부 복제
       gmSeeWhispers: src.gmSeeWhispers, // GM 귓속말 열람 여부 복제(대화는 복제하지 않으므로 각인은 따라가지 않는다)
       // 덱은 정의만 옮기고 판은 처음부터 — 복사한 방은 새로 시작하는 방이다.
@@ -5015,6 +5080,8 @@ export class RoomStore {
       locked: room.locked, // 입실 잠금(공사중)
       luckEnabled: room.luckEnabled, // 행운 깎기 사용 여부
       vnOverlay: room.vnOverlay, // VN 오버레이 표시 여부
+      fonts: room.fonts ?? [], // 방 글꼴(항상 배열 — 필드 유무로 구서버를 가려낸다)
+      fontDefaults: room.fontDefaults ?? {},
       // 참가자 오브젝트 추가 허용 — 항상 불리언으로 실어, 필드 유무로 클라가 구서버(기능 없음)를 가려낸다.
       plObjects: room.plObjects === true,
       gmSeeWhispers: room.gmSeeWhispers, // GM 귓속말 열람 여부
