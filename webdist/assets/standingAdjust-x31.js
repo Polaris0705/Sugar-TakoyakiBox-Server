@@ -75,13 +75,15 @@
     try { return new URL(r, location.href).href } catch (e) { return r }
   }
   function keyOf(u) { return !u ? '' : u.length > 400 ? u.length + ':' + u.slice(0, 200) + u.slice(-120) : u }
-  function isDefault(a) { return !a || ((!a.c || !a.c.some(function (n) { return n > 0 })) && !a.x && !a.y && (a.s == null || a.s === 1)) }
+  function isDefault(a) { return !a || ((!a.c || !a.c.some(function (n) { return n > 0 })) && !a.x && !a.y && (a.s == null || a.s === 1) && !hasV(a)) }
+  function hasV(a) { return !!(a && (a.v === 'center' || a.v === 'left' || a.v === 'right')) }
   // f(얼굴 위치)는 캐릭터 단위 값이라 '조정됨' 표시·초기화와 상관없이 그대로 둔다.
   function hasF(a) { return !!(a && Array.isArray(a.f) && a.f.length === 3) }
   function clean(a) {
     if (isDefault(a)) return hasF(a) ? { f: a.f.slice() } : null
     var o = {}
     if (hasF(a)) o.f = a.f.slice()
+    if (hasV(a)) o.v = a.v
     if (a.c && a.c.some(function (n) { return n > 0 })) o.c = a.c.map(function (n) { return Math.round(n * 1000) / 1000 })
     if (a.x) o.x = Math.round(a.x * 10) / 10
     if (a.y) o.y = Math.round(a.y * 10) / 10
@@ -193,7 +195,7 @@
     if (!raw) return
     var src = resolve(raw)
     var cur = (p.standingAdjust || [])[idx] || {}
-    var a = { c: (cur.c || [0, 0, 0, 0]).slice(), x: cur.x || 0, y: cur.y || 0, s: cur.s || 1, f: hasF(cur) ? cur.f.slice() : void 0 }
+    var a = { c: (cur.c || [0, 0, 0, 0]).slice(), x: cur.x || 0, y: cur.y || 0, s: cur.s || 1, f: hasF(cur) ? cur.f.slice() : void 0, v: hasV(cur) ? cur.v : void 0 }
 
     var bg = el('div', 'tk-adj-bg')
     var box = el('div', 'tk-adj')
@@ -212,7 +214,10 @@
 
     // 보기 방식 — 기본은 이 캐릭터의 '대사창 이미지' 설정(폰에서는 폰 두상). 미리보기만 바꾸고 설정은 그대로.
     var isMob = document.documentElement.hasAttribute('data-mobile')
-    var setMode = p.vnFrame === 'left' || p.vnFrame === 'right' ? p.vnFrame : 'stand'
+    var charMode = p.vnFrame === 'left' || p.vnFrame === 'right' ? p.vnFrame : 'stand'
+    // 이 표정만 따로 정한 방식(a.v)이 있으면 그것, 없으면 캐릭터 설정
+    function effMode() { return a.v === 'left' || a.v === 'right' ? a.v : a.v === 'center' ? 'stand' : charMode }
+    var setMode = effMode()
     var view = isMob ? 'head' : setMode
     var viewBar = el('div', 'tk-adj-view')
     viewBar.appendChild(el('span', null, '미리보기:'))
@@ -220,7 +225,9 @@
     ;[['stand', '스탠딩'], ['left', '왼쪽 액자'], ['right', '오른쪽 액자'], ['head', '폰 (두상 액자)']].forEach(function (v) {
       var b = el('button', null, v[1])
       b.type = 'button'
-      if (v[0] === setMode) b.appendChild(el('span', 'now', '· 현재 설정'))
+      var nowTag = el('span', 'now', '· 현재 설정')
+      b.appendChild(nowTag)
+      b.__now = nowTag
       b.addEventListener('click', function () { view = v[0]; draw() })
       viewBar.appendChild(b)
       viewBtns[v[0]] = b
@@ -263,6 +270,27 @@
     rows.push(slider('세로', -50, 50, 0.5, function () { return a.y }, function (v) { a.y = v }, function (v) { return (v > 0 ? '+' : '') + v + '%' }))
     rows.slice(0, 3).forEach(function (r) { s1.appendChild(r) })
     var frNote = el('div', 'tk-adj-note', '')
+    // 이 표정만 보이는 방식 따로 정하기
+    var sv = el('div', 'tk-adj-sec')
+    sv.appendChild(el('span', null, '이 표정 보이는 방식'))
+    var vrow = el('div', 'tk-adj-row')
+    var vsel = el('select', 'input sm')
+    vsel.setAttribute('aria-label', '이 표정 보이는 방식')
+    var VL = { stand: '스탠딩', left: '대사창 위 왼쪽 액자', right: '대사창 위 오른쪽 액자' }
+    ;[['', '캐릭터 설정 따름 (' + VL[charMode] + ')'], ['center', '스탠딩'], ['left', '대사창 위 왼쪽 액자'], ['right', '대사창 위 오른쪽 액자']].forEach(function (o) {
+      var op = el('option', null, o[1]); op.value = o[0]; vsel.appendChild(op)
+    })
+    vsel.value = a.v || ''
+    vsel.addEventListener('change', function () {
+      a.v = vsel.value || void 0
+      setMode = effMode()
+      if (!isMob) view = setMode
+      draw()
+    })
+    vrow.appendChild(vsel)
+    sv.appendChild(vrow)
+    sv.appendChild(el('div', 'tk-adj-note', '캐릭터 전체 설정은 시트의 ‘대사창 이미지’에서, 이 표정만 다르게 하려면 여기서 골라요. 폰에서는 언제나 두상 액자로 보여요.'))
+    side.appendChild(sv)
     side.appendChild(frNote)
     side.appendChild(s1)
 
@@ -302,7 +330,7 @@
 
     var foot = el('div', 'tk-adj-f')
     function btn(label, cls, fn) { var b = el('button', 'btn sm' + (cls ? ' ' + cls : ''), label); b.type = 'button'; b.addEventListener('click', fn); foot.appendChild(b); return b }
-    btn('이 표정 초기화', '', function () { a = { c: [0, 0, 0, 0], x: 0, y: 0, s: 1, f: a.f }; draw() })
+    btn('이 표정 초기화', '', function () { a = { c: [0, 0, 0, 0], x: 0, y: 0, s: 1, f: a.f }; setMode = effMode(); if (!isMob) view = setMode; draw() })
     btn('모든 표정에 똑같이 적용', '', function () { save(true) }).title = '자르기·위치·크기를 이 캐릭터의 모든 표정에 복사해 저장'
     foot.appendChild(el('span', 'sp'))
     btn('취소', '', close)
@@ -377,7 +405,8 @@
     function draw() {
       rows.forEach(function (r) { r.__sync() })
       var H = stage.clientHeight || 300, W = stage.clientWidth || 530
-      for (var vk in viewBtns) viewBtns[vk].classList.toggle('on', vk === view)
+      for (var vk in viewBtns) { viewBtns[vk].classList.toggle('on', vk === view); viewBtns[vk].__now.style.display = vk === setMode ? '' : 'none' }
+      if (vsel.value !== (a.v || '')) vsel.value = a.v || ''
       var fr = view !== 'stand'
       stage.classList.toggle('fr', fr)
       s1.classList.toggle('off', fr)

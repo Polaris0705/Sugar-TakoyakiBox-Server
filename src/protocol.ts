@@ -167,6 +167,8 @@ export interface StandingAdjust {
   s?: number
   /** 얼굴 위치(가로 중심, 세로 중심, 한 변 — 그림 너비 대비 비율). 액자·폰 두상에서 이 부분을 정사각형으로 보여 준다. */
   f?: [number, number, number]
+  /** 이 표정만 따로 정한 대사창 이미지 자리(없으면 캐릭터 설정). 'center' = 스탠딩. */
+  v?: 'center' | 'left' | 'right'
 }
 
 export interface SharedCharacter {

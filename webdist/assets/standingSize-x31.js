@@ -152,6 +152,8 @@
     } catch (e) {}
     // 시트의 '대사창 이미지'가 왼쪽/오른쪽 액자면(폰에서는 항상 두상 액자) 미리보기도 실제 무대처럼 액자로
     var vnf = port && (port.vnFrame === 'left' || port.vnFrame === 'right') ? port.vnFrame : ''
+    if (adj && (adj.v === 'left' || adj.v === 'right')) vnf = adj.v // 이 표정만 따로 정한 방식
+    else if (adj && adj.v === 'center') vnf = ''
     var mob = document.documentElement.hasAttribute('data-mobile')
     if (src && (vnf || mob)) {
       frame(P, src, adj, port, idx, vnf, mob)
