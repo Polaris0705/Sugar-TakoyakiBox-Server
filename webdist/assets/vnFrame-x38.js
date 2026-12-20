@@ -7,7 +7,7 @@
  * - 화면이 작으면 무대 높이 42%·너비 32% 안으로 줄인다.
  * - 대사창을 끌어 옮기거나 크기를 바꾸면 액자도 따라간다.
  * 어떤 자리에 띄울지는 Room 번들이 img 에 data-vnf 로 달아 준다(캐릭터별 동기화 값).
- * ⚠ 웹판(webdist/assets/vnFrame-x29.js)과 설치판(out/renderer/assets/vnFrame.js)은 같은 파일이다.
+ * ⚠ 웹판(webdist/assets/vnFrame-x38.js)과 설치판(out/renderer/assets/vnFrame.js)은 같은 파일이다.
  */
 ;(function () {
   'use strict'
@@ -178,7 +178,10 @@
             if (img.__vnfSwap && img.src !== img.__vnfSwap) img.__vnfSwap = null // React 가 새 그림으로 바꿈
             var mface = null
             if (!img.__vnfSwap) {
-              var hs = heads[img.currentSrc || img.src]
+              // Room 이 달아 준 그 캐릭터의 두상(data-vnh) 우선 — 같은 그림을 쓰는 다른 캐릭터의 두상을 주소로 잘못 집지 않게.
+              // '' = 그 캐릭터는 이 표정 두상이 없음(주소로 찾지 않고 얼굴 위치·윗부분으로).
+              var dh = img.getAttribute('data-vnh')
+              var hs = dh != null ? (dh ? resolve(dh) : '') : heads[img.currentSrc || img.src]
               if (hs) { img.__vnfSwap = hs; img.src = hs }
               else mface = faceOf(img) // 두상이 없으면 얼굴 위치, 그것도 없으면 스탠딩 윗부분
             }
@@ -204,7 +207,7 @@
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['style', 'src', 'data-vnf', 'data-vnfa', 'class']
+      attributeFilter: ['style', 'src', 'data-vnf', 'data-vnfa', 'data-vnh', 'class']
     })
     window.addEventListener('resize', schedule)
     schedule()

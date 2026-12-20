@@ -31,6 +31,7 @@ import { createCommunityGiftStore } from './communityGift'
 import { createCommunityEcon } from './communityEcon'
 import { createCommunityGames } from './communityGame'
 import { RoomStore } from './rooms'
+import { backupRoomsIfDue, diskInfo } from './backup'
 
 const PORT = Number(process.env.PORT ?? 8787)
 const SAVE_INTERVAL_MS = 8_000 // 8초마다 변경된 세션 자동저장
@@ -249,6 +250,28 @@ function runAssetGc(): void {
     console.error('[assets] 자산 GC 실패:', e)
   }
 }
+
+/**
+ * 저장 공간 확인 + 세션방 하루 백업(1시간마다 확인).
+ * 12/9 에 디스크가 꽉 차 대화가 저장되지 않은 일이 있었다 — 방 안 경고(relay)보다 먼저, 25% 아래로
+ * 내려가면 호스팅 로그에 남겨 미리 알 수 있게 한다. 백업은 backup.ts 참고(공간이 적으면 건너뜀).
+ */
+const BACKUP_CHECK_MS = 60 * 60 * 1000
+function runHousekeeping(): void {
+  const d = diskInfo(dataDir)
+  if (d) {
+    if (d.freePct < 25) console.warn(`[disk] ⚠ 저장 공간이 ${d.freePct}% 남았습니다(${d.freeMB}MB / ${d.totalMB}MB). 볼륨을 늘리거나 안 쓰는 방·이미지를 정리하세요.`)
+    else console.log(`[disk] 남은 공간 ${d.freePct}% (${d.freeMB}MB / ${d.totalMB}MB)`)
+  }
+  void roomStore
+    .flushDirty()
+    .then(() => backupRoomsIfDue(dataDir))
+    .catch((e) => console.error('[backup] 세션방 백업 실패:', e))
+}
+const bootHk = setTimeout(runHousekeeping, 3 * 60 * 1000)
+bootHk.unref()
+const hk = setInterval(runHousekeeping, BACKUP_CHECK_MS)
+hk.unref()
 
 const bootGc = setTimeout(runAssetGc, ASSET_GC_BOOT_DELAY_MS)
 bootGc.unref()

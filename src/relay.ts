@@ -46,6 +46,7 @@ import { createNotifStore, type NotifStore, type NotifInput } from './notificati
 import { createPostStore, type PostStore } from './posts'
 import { createSessionLogStore, type SessionLogStore } from './sessionlogs'
 import { statfsSync } from 'node:fs'
+import { diskInfo } from './backup'
 import { createDottownStore, type DottownStore } from './dottown'
 import { createEconomyStore, type EconStore } from './dottownEconomy'
 import { createEstateStore, type EstateStore } from './dottownEstate'
@@ -899,7 +900,9 @@ export function createRelay(opts?: {
       // data: 'fresh'=이번 기동이 빈 데이터 폴더에서 시작(볼륨 미부착 의심) · 'used'=쓰던 폴더.
       const data = opts?.dataFresh === true ? 'fresh' : 'used'
       res.writeHead(200, { 'content-type': 'application/json' })
-      res.end(JSON.stringify({ ok: true, ver: SERVER_VERSION, rooms: store.roomCount, data }))
+      // disk: 남은 공간(MB·%) — 밖에서 저장 공간이 차오르는 걸 미리 볼 수 있게.
+      const disk = opts?.dataDir ? diskInfo(opts.dataDir) : null
+      res.end(JSON.stringify({ ok: true, ver: SERVER_VERSION, rooms: store.roomCount, data, disk }))
       return
     }
     // 자산 서빙(GET /asset/<sha256>) — 콘텐츠 주소(불변)라 영구 캐시. 해시가 곧 캐퍼빌리티이므로 인증 없이 제공.
@@ -2525,6 +2528,8 @@ export function createRelay(opts?: {
             //   (윈도에서 백신·동기화 프로그램이 파일을 물고 있을 때) 그대로 남으므로 접두로 함께 막는다.
             const rel = relative(dataDir, f)
             if (rel === 'sessions.json' || rel.startsWith('sessions.json.')) continue
+            // 하루 백업(backups/)은 이미 방 파일의 사본이라 담지 않는다 — 내보내기 크기만 두세 배로 부푼다.
+            if (rel === 'backups' || rel.startsWith('backups/') || rel.startsWith('backups\\')) continue
             const buf = readFileSync(f)
             total += buf.length
             if (total > SERVER_EXPORT_MAX_BYTES) {
