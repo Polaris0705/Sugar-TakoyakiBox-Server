@@ -305,6 +305,59 @@
     im.onload = function () { if (im.naturalWidth) { aspectCache[url] = im.naturalHeight / im.naturalWidth; apply(aspectCache[url]) } }
     im.src = url
   }
+  /* 확대·축소 단추가 대사창(✕·크기 손잡이)을 덮지 않게 비켜 세운다 — 겹치면 대사창 위로, 위에 자리가 없으면 왼쪽으로, 그것도 안 되면 잠시 숨긴다.
+     대사창은 옮기고 키울 수 있어 자리를 고정할 수 없으므로 크기·위치가 바뀔 때마다 다시 잰다. */
+  var dodgeRaf = 0, dodgeRO = null, dodgeMO = null, dodgeBox = null, dodgeVn = null
+  function dodge() {
+    if (dodgeRaf) return
+    dodgeRaf = requestAnimationFrame(function () { dodgeRaf = 0; try { dodgeNow() } catch (e) {} })
+  }
+  function dodgeNow() {
+    var mw = document.querySelector('.mapwrap'), z = mw && mw.querySelector('.tk-zoom')
+    if (!z) return
+    var vn = mw.querySelector('.center-vn.overlay'), box = vn && vn.querySelector('.vn-box')
+    if (!dodgeRO && window.ResizeObserver) { dodgeRO = new ResizeObserver(dodge); dodgeRO.observe(mw) }
+    if (vn !== dodgeVn) { // 대사창은 나타났다 사라지고, 옮기면 style 만 바뀐다
+      if (dodgeMO) dodgeMO.disconnect()
+      dodgeVn = vn
+      if (vn) { dodgeMO = new MutationObserver(dodge); dodgeMO.observe(vn, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] }) }
+    }
+    if (box !== dodgeBox) {
+      if (dodgeRO && dodgeBox) dodgeRO.unobserve(dodgeBox)
+      dodgeBox = box
+      if (dodgeRO && box) dodgeRO.observe(box)
+    }
+    var right = 10, bottom = 10, hide = false
+    if (box && z.offsetHeight) {
+      var m = mw.getBoundingClientRect(), b = box.getBoundingClientRect(), k = m.width / (mw.offsetWidth || m.width) || 1
+      var mwW = m.width / k, mwH = m.height / k, w = z.offsetWidth, h = z.offsetHeight, G = 10
+      var bl = (b.left - m.left) / k, br = (b.right - m.left) / k, bt = (b.top - m.top) / k, bb = (b.bottom - m.top) / k
+      var hit = br > mwW - 10 - w - 4 && bl < mwW - 6 && bb > mwH - 10 - h - 4 && bt < mwH - 6
+      if (hit) {
+        if (bt - G - h >= 50) bottom = mwH - bt + G // 위쪽 50px 은 안내·도구 자리
+        else if (bl - G - w >= 10) right = mwW - bl + G
+        else hide = true
+      }
+    }
+    z.style.right = right + 'px'
+    z.style.bottom = bottom + 'px'
+    z.style.visibility = hide ? 'hidden' : ''
+    // 왼쪽 아래 접속자 카드 — 직접 옮겨 두지 않았으면 대사창 위로(이름·대사를 가린다)
+    var rc = document.querySelector('.roster-cards')
+    if (rc && !rc.hasAttribute('data-user-pos') && !document.documentElement.hasAttribute('data-mobile')) {
+      rc.style.bottom = ''
+      if (box && rc.offsetHeight) {
+        var mr = (rc.offsetParent || mw).getBoundingClientRect(), cr = rc.getBoundingClientRect(), xr = box.getBoundingClientRect(), kk = mr.width / ((rc.offsetParent || mw).offsetWidth || mr.width) || 1
+        if (cr.left < xr.right && cr.right > xr.left && cr.top < xr.bottom && cr.bottom > xr.top && xr.top - cr.height - 10 > mr.top) rc.style.bottom = (mr.bottom - xr.top) / kk + 10 + 'px'
+      }
+    }
+    // 오른쪽 위 안내도 대사창과 겹치면 잠시 숨긴다(✕ 를 가린다)
+    var hint = mw.querySelector('.tk-hint')
+    if (hint) {
+      var r = hint.offsetWidth ? hint.getBoundingClientRect() : null, q = r && box ? box.getBoundingClientRect() : null
+      hint.style.visibility = q && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top ? 'hidden' : ''
+    }
+  }
   function ensureMap() {
     var mw = document.querySelector('.mapwrap')
     if (!mw) return
@@ -581,6 +634,7 @@
     document.body.classList.toggle('tk-vn', !!document.querySelector('.center-vn:not(.overlay)'))
     ensureTop()
     ensureMap()
+    dodge()
     ensureChat()
     ensureSettings()
     syncStatus()
