@@ -189,6 +189,8 @@ export interface SharedCharacter {
   vnFrame?: 'center' | 'left' | 'right'
   /** 표정(스탠딩 슬롯)별 세부 조정 — standings 와 같은 순서. 자르기(비율)·위치(무대 %)·크기(배율). 캐릭터별 동기화. */
   standingAdjust?: (StandingAdjust | null)[]
+  /** 스탠딩 목록이 아직 안 왔음(char:identity 직후) — 받는 쪽은 두상으로 대신하지 말고 기다린다. */
+  standingsPending?: boolean
   visibility: Visibility
   stats?: TokenStats // 토큰 위 HP/MP/SAN 표시용(없으면 미표시)
   /** 계정 자기소개 — 참가자 프로필 팝업 표기용(발화·캐릭터와 무관한 계정 정보). */

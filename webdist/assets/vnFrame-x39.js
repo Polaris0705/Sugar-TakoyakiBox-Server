@@ -7,7 +7,7 @@
  * - 화면이 작으면 무대 높이 42%·너비 32% 안으로 줄인다.
  * - 대사창을 끌어 옮기거나 크기를 바꾸면 액자도 따라간다.
  * 어떤 자리에 띄울지는 Room 번들이 img 에 data-vnf 로 달아 준다(캐릭터별 동기화 값).
- * ⚠ 웹판(webdist/assets/vnFrame-x38.js)과 설치판(out/renderer/assets/vnFrame.js)은 같은 파일이다.
+ * ⚠ 웹판(webdist/assets/vnFrame-x39.js)과 설치판(out/renderer/assets/vnFrame.js)은 같은 파일이다.
  */
 ;(function () {
   'use strict'
@@ -124,7 +124,8 @@
       x = (leftX - pr.left) / scale
     }
     var sig = [mode, Math.round(x), Math.round(y), w, h, head ? 'h' + (img.__vnfSwap ? 1 : 0) : '', finset].join(',')
-    if (img.__vnfOn && img.__vnfSig === sig) return
+    // 다른 스크립트·React 가 높이나 클래스를 되돌려 놓았으면 다시 건다
+    if (img.__vnfOn && img.__vnfSig === sig && img.classList.contains('vnf-frame') && img.style.height === h + 'px') return
     var st = img.style
     st.setProperty('position', 'absolute', 'important')
     st.setProperty('left', Math.round(x) + 'px', 'important')
@@ -196,6 +197,8 @@
   var css =
     '.center-vn img.standing-img.vnf-frame{object-fit:contain;box-sizing:border-box;border:2px solid rgba(255,255,255,.85);' +
     'border-radius:10px;background:rgba(0,0,0,.35);box-shadow:0 6px 24px rgba(0,0,0,.45);z-index:3;animation:none!important;filter:none!important}' +
+    // 액자 자리를 잡기 전에 전신 크기로 번쩍이지 않게
+    '.center-vn img.standing-img[data-vnf=left]:not(.vnf-frame),.center-vn img.standing-img[data-vnf=right]:not(.vnf-frame){visibility:hidden}' +
     '.vn-box.vn-box-closable{cursor:pointer}.vn-box.vn-box-closable .vn-text{cursor:pointer}'
 
   function start() {

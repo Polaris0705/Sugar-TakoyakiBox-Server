@@ -13,7 +13,8 @@
   var AUTO = 75
 
   var css =
-    '.center-vn img.standing-img{height:' + AUTO + '%}' +
+    // 가로로 넓은 그림도 정한 높이를 지키게(예전 62% 제한은 창 너비에 따라 크기가 달라지게 했다)
+    '.center-vn img.standing-img{height:' + AUTO + '%;max-width:95%}' +
     '.ss-hide{display:none!important}' +
     '.ss-ctl{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}' +
     '.ss-ctl input[type=range]{width:140px;accent-color:var(--sheet,var(--accent,#7b8cff))}' +
@@ -23,7 +24,7 @@
     '.ss-stage{position:relative;width:100%;aspect-ratio:16/9;border-radius:8px;overflow:hidden;' +
     'background:#0d1320;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);' +
     'background-size:18px 18px;border:1px solid var(--sheet-border,var(--line2,rgba(255,255,255,.15)))}' +
-    '.ss-stage img{position:absolute;bottom:0;left:5%;width:auto;max-width:62%;max-height:98%;object-fit:contain;' +
+    '.ss-stage img{position:absolute;bottom:0;left:5%;width:auto;max-width:95%;max-height:98%;object-fit:contain;' +
     'filter:drop-shadow(0 4px 10px rgba(0,0,0,.6));pointer-events:none}' +
     '.ss-box{position:absolute;left:4%;right:4%;bottom:4%;height:24%;border-radius:6px;background:rgba(10,14,24,.78);' +
     'border:1px solid rgba(255,255,255,.18);color:rgba(255,255,255,.75);font-size:10px;padding:4px 7px;box-sizing:border-box}' +

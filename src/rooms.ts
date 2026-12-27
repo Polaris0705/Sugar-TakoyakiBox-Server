@@ -3382,12 +3382,18 @@ export class RoomStore {
     const room = this.rooms.get(roomId)
     if (!room) return undefined
     const prev = room.characters.get(ident.playerId)
-    const sameChar = !!prev && prev.charId === (capId(ident.charId) ?? '')
+    const cid = capId(ident.charId) ?? ''
+    const sameChar = !!prev && prev.charId === cid
+    // 갈아입은 직후에도 보관대에 그 캐릭터의 스탠딩이 있으면 그것을 쓴다(같은 사람·같은 캐릭터라 남의 그림일 수 없다).
+    // 비워 두면 뒤이은 char:update 가 오기 전에 친 말이 스탠딩 대신 작은 두상으로 무대에 선다.
+    const standings = sameChar ? prev.standings : (room.charPool.get(poolKey(ident.playerId, cid))?.standings ?? [])
     return this.setCharacter(roomId, {
       ...ident,
-      standings: sameChar ? prev.standings : [],
-      // 표정은 남는 스탠딩 범위 안에서만 뜻이 있다 — 갈아입은 직후엔 0 으로(setCharacter 가 다시 보정).
-      currentExpression: sameChar ? ident.currentExpression : 0
+      standings,
+      // 아직 스탠딩을 못 받았다는 표시 — 받는 쪽이 두상으로 대신하지 않고 기다리게 한다(char:update 가 지운다).
+      standingsPending: standings.length ? undefined : true,
+      // 표정은 남는 스탠딩 범위 안에서만 뜻이 있다(setCharacter 가 다시 보정).
+      currentExpression: standings.length ? ident.currentExpression : 0
     })
   }
 
