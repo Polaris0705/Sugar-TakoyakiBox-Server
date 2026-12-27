@@ -6,7 +6,7 @@
  *   로비에서만 확인하고, 누르지 않으면 다음에 앱을 켤 때 적용된다(세션 중에는 바꾸지 않는다).
  */
 ;(function () {
-  var BUILD = '12-27d'
+  var BUILD = '12-27e'
   window.__tkAppBuild = BUILD
   var latest = null, note = '', checkedAt = 0
 
